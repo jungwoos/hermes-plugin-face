@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -196,6 +197,13 @@ def create_coordinator_app(
     hub = ConnectionHub()
 
     app = FastAPI(title="Hermes Call Coordinator", version="0.1.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"^(https?://(127\.0\.0\.1|localhost)(:\d+)?|app://.*|file://.*|null)$",
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type"],
+    )
     app.state.call_state = state
     app.state.hub = hub
 
