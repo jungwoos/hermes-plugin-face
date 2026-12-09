@@ -113,13 +113,35 @@ def handle_tts(req: dict) -> dict:
     lang = req.get("language", "ko")
     text = req["text"]
     model = req["model"]
+    requested_voice = str(req.get("voice_id") or "").strip().lower()
 
     tts_model = _get_tts_model(model)
+    supported = [s.lower() for s in (getattr(tts_model, "supported_speakers", None) or [])]
+
+    # Map persona voice IDs to fixed CustomVoice speakers so the voice never drifts across turns
+    voice_aliases = {
+        "aria": "sohee",
+        "aria-warm": "sohee",
+        "default": "sohee",
+        "dev": "aiden",
+        "dev-crisp": "aiden",
+    }
+    speaker = voice_aliases.get(requested_voice, requested_voice)
+    if supported:
+        if speaker not in supported:
+            speaker = "sohee" if "sohee" in supported else supported[0]
+    else:
+        speaker = None
+
     chunks = []
     sample_rate = getattr(tts_model, "sample_rate", 24000) or 24000
-    gen_kwargs = {"text": text}
-    if lang == "ko":
-        gen_kwargs["lang_code"] = "korean"
+    gen_kwargs = {
+        "text": text,
+        "lang_code": "korean" if lang == "ko" else "english",
+        "temperature": 0.45,
+    }
+    if speaker:
+        gen_kwargs["voice"] = speaker
     for result in tts_model.generate(**gen_kwargs):
         audio = getattr(result, "audio", result)
         sr = getattr(result, "sample_rate", None)
@@ -135,6 +157,7 @@ def handle_tts(req: dict) -> dict:
         "ok": True,
         "wav_b64": base64.b64encode(wav_bytes).decode("ascii"),
         "sample_rate": int(sample_rate),
+        "voice": speaker or "default",
         "engine": f"mlx-audio:{model}",
     }
 

@@ -27,9 +27,9 @@ TOOL_ACK_PHRASES: dict[LanguageCode, tuple[str, ...]] = {
 }
 
 KO_STT_MODEL = "mlx-community/whisper-large-v3-turbo"
-KO_TTS_MODEL = "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit"
+KO_TTS_MODEL = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit"
 EN_STT_MODEL = "mlx-community/parakeet-tdt-0.6b-v2"
-EN_TTS_MODEL = "gradium/phonon-31m-en"
+EN_TTS_MODEL = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit"
 
 
 @dataclass(frozen=True)
