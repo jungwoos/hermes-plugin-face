@@ -1,130 +1,110 @@
 import "./styles.css";
-import { playBase64Wav, playRogerBeep, playSquelch, setRadioVolume } from "./audio";
+import { playBase64Wav, playEndTone, playSoftChime, setSpeakerEnabled } from "./audio";
 
-interface ChannelInfo {
-  number: number;
-  slug: string;
-  callsign: string;
+interface ContactInfo {
+  id: string;
+  index: number;
   name: string;
-  frequency_mhz: string;
-  role: string;
+  subtitle: string;
   language: "ko" | "en";
   avatar_asset: string;
   accent_color: string;
+  glow_color: string;
 }
 
-interface TransceiverState {
-  active_channel: ChannelInfo;
-  channels: ChannelInfo[];
+interface CallSnapshot {
+  active_contact: ContactInfo;
+  contacts: ContactInfo[];
   language: "ko" | "en";
-  ptt_mode: boolean;
+  muted: boolean;
+  call_started_at: number;
   tailscale?: {
     running: boolean;
-    https_url?: string | null;
     ipv4?: string | null;
   };
 }
 
-const elCallsign = document.getElementById("ch-callsign")!;
-const elRole = document.getElementById("ch-role")!;
-const elFreq = document.getElementById("ch-freq")!;
+const elShell = document.getElementById("call-shell")!;
+const elStage = document.getElementById("call-stage")!;
+const elAvatarStage = document.getElementById("avatar-stage")!;
 const elAvatarImg = document.getElementById("avatar-img") as HTMLImageElement;
-const elAvatarFrame = document.getElementById("avatar-frame")!;
-const elAvatarBadge = document.getElementById("avatar-badge")!;
-const elBadgeLang = document.getElementById("badge-lang")!;
-const elBadgeMode = document.getElementById("badge-mode")!;
-const elBadgeNet = document.getElementById("badge-net")!;
-const elLog = document.getElementById("log-feed")!;
-const elKnob = document.getElementById("rotary-knob")!;
-const elKnobNum = document.getElementById("knob-num")!;
-const elPttBtn = document.getElementById("ptt-btn")!;
-const elPttLabel = document.getElementById("ptt-label")!;
-const elTextForm = document.getElementById("text-form") as HTMLFormElement;
+const elCallerName = document.getElementById("caller-name")!;
+const elCallerSubtitle = document.getElementById("caller-subtitle")!;
+const elCallStatus = document.getElementById("call-status")!;
+const elCallTimer = document.getElementById("call-timer")!;
+const elNetLabel = document.getElementById("net-label")!;
+const elCaptionBox = document.getElementById("caption-box")!;
+const elCaptionText = document.getElementById("caption-text")!;
+const elTextDrawer = document.getElementById("text-drawer") as HTMLFormElement;
 const elTextInput = document.getElementById("text-input") as HTMLInputElement;
-const elVolSlider = document.getElementById("vol-slider") as HTMLInputElement;
-const elLedTx = document.getElementById("led-tx")!;
-const elLedRx = document.getElementById("led-rx")!;
-const elLedAck = document.getElementById("led-ack")!;
-const elScope = document.getElementById("scope") as HTMLCanvasElement;
-const crtScreen = document.getElementById("crt-screen")!;
+const btnMute = document.getElementById("btn-mute")!;
+const btnKeyboard = document.getElementById("btn-keyboard")!;
+const btnTalk = document.getElementById("btn-talk")!;
+const btnSpeaker = document.getElementById("btn-speaker")!;
+const btnEnd = document.getElementById("btn-end")!;
 
-let currentChannel = 1;
+const contactOrder = ["aria", "dev", "dj"];
+let currentContactId = "aria";
 let currentLanguage: "ko" | "en" = "ko";
-let pttMode = false;
-let isSpeaking = false;
+let isMuted = false;
+let isSpeakerOn = true;
 let isRecording = false;
+let callStartedAt = Date.now() / 1000;
 let ws: WebSocket | null = null;
 let recorder: MediaRecorder | null = null;
 let recordedChunks: BlobPart[] = [];
 
-function appendLog(kind: "sys" | "user" | "rx" | "ack", text: string): void {
-  const line = document.createElement("div");
-  line.className = `log-line ${kind}`;
-  line.textContent = text;
-  elLog.appendChild(line);
-  elLog.scrollTop = elLog.scrollHeight;
+function setCaption(text: string, isAck = false): void {
+  elCaptionText.textContent = text;
+  elCaptionBox.classList.toggle("ack", isAck);
 }
 
-function applyChannelUI(ch: ChannelInfo): void {
-  currentChannel = ch.number;
-  elCallsign.textContent = ch.callsign;
-  elRole.textContent = ch.role;
-  elFreq.textContent = ch.frequency_mhz;
-  elAvatarImg.src = ch.avatar_asset;
-  elKnobNum.textContent = String(ch.number).padStart(2, "0");
-  elKnob.style.transform = `rotate(${(ch.number - 1) * 48 - 48}deg)`;
-  crtScreen.style.setProperty("--phosphor", ch.accent_color || "#5bff94");
+function setSpeaking(active: boolean, label = "Speaking"): void {
+  elAvatarStage.classList.toggle("speaking", active);
+  elCallStatus.textContent = active ? label : isRecording ? "Listening…" : "Connected";
+}
 
-  document.querySelectorAll<HTMLButtonElement>(".ch-btn").forEach((btn) => {
-    btn.classList.toggle("active", Number(btn.dataset.channel) === ch.number);
+function applyContactUI(contact: ContactInfo): void {
+  currentContactId = contact.id;
+  elCallerName.textContent = contact.name;
+  elCallerSubtitle.textContent = contact.subtitle;
+  elAvatarImg.src = contact.avatar_asset;
+  elShell.style.setProperty("--accent", contact.accent_color || "#34d399");
+  elShell.style.setProperty("--glow", contact.glow_color || "rgba(52, 211, 153, 0.28)");
+
+  document.querySelectorAll<HTMLButtonElement>(".contact-pill").forEach((pill) => {
+    pill.classList.toggle("active", pill.dataset.contact === contact.id);
   });
 }
 
 function applyLanguageUI(lang: "ko" | "en"): void {
   currentLanguage = lang;
-  elBadgeLang.textContent = `LANG: ${lang.toUpperCase()}`;
   document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.lang === lang);
   });
 }
 
-function applyModeUI(isPtt: boolean): void {
-  pttMode = isPtt;
-  elBadgeMode.textContent = isPtt ? "PTT" : "HANDS-FREE";
-  elPttLabel.textContent = isPtt ? "HOLD TO TRANSMIT (PTT)" : "TAP TO TALK / STOP";
-  document.getElementById("mode-ptt")?.classList.toggle("active", isPtt);
-  document.getElementById("mode-hf")?.classList.toggle("active", !isPtt);
-}
-
-function setSpeaking(active: boolean, badgeText = "RECEIVING"): void {
-  isSpeaking = active;
-  elAvatarFrame.classList.toggle("speaking", active);
-  elLedRx.classList.toggle("on-green", active);
-  elAvatarBadge.textContent = active ? badgeText : "STANDBY";
-}
-
-function applyFullState(state: TransceiverState): void {
-  if (state.active_channel) applyChannelUI(state.active_channel);
+function applyFullState(state: CallSnapshot): void {
+  if (state.active_contact) applyContactUI(state.active_contact);
   if (state.language) applyLanguageUI(state.language);
-  applyModeUI(Boolean(state.ptt_mode));
-  if (state.tailscale?.running) {
-    elBadgeNet.textContent = `TS · ${state.tailscale.ipv4 ?? "ON"}`;
-  } else {
-    elBadgeNet.textContent = "LAN";
-  }
+  isMuted = Boolean(state.muted);
+  btnMute.classList.toggle("muted", isMuted);
+  if (state.call_started_at) callStartedAt = state.call_started_at;
+  elNetLabel.textContent = state.tailscale?.running ? `Tailscale` : "LAN";
 }
 
-async function selectChannel(num: number): Promise<void> {
-  playSquelch(120);
-  await fetch("/api/channel", {
+async function selectContact(contactId: string): Promise<void> {
+  if (contactId === currentContactId) return;
+  playSoftChime(520, 680);
+  await fetch("/api/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel: num }),
+    body: JSON.stringify({ contact: contactId }),
   });
 }
 
 async function selectLanguage(lang: "ko" | "en"): Promise<void> {
-  playSquelch(65);
+  playSoftChime(640, 760);
   await fetch("/api/language", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -135,26 +115,23 @@ async function selectLanguage(lang: "ko" | "en"): Promise<void> {
 async function sendTextMessage(text: string): Promise<void> {
   const trimmed = text.trim();
   if (!trimmed) return;
-  playRogerBeep();
-  elLedTx.classList.add("on-red");
-  try {
-    const resp = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: trimmed, language: currentLanguage }),
-    });
-    if (!resp.ok) {
-      appendLog("sys", `[ERR] HTTP ${resp.status}`);
-    }
-  } finally {
-    elLedTx.classList.remove("on-red");
+  setCaption(`나: ${trimmed}`);
+  elCallStatus.textContent = "Thinking…";
+  const resp = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: trimmed, language: currentLanguage }),
+  });
+  if (!resp.ok) {
+    setCaption(`오류 (HTTP ${resp.status})`);
+    elCallStatus.textContent = "Connected";
   }
 }
 
 async function startMicCapture(): Promise<void> {
-  if (isRecording) return;
+  if (isRecording || isMuted) return;
   if (!navigator.mediaDevices?.getUserMedia) {
-    appendLog("sys", "[MIC] HTTPS (Tailscale) 또는 localhost에서 마이크 권한이 필요합니다.");
+    setCaption("HTTPS (Tailscale) 또는 localhost에서 마이크를 사용할 수 있습니다.");
     return;
   }
   try {
@@ -168,38 +145,40 @@ async function startMicCapture(): Promise<void> {
       stream.getTracks().forEach((t) => t.stop());
       const blob = new Blob(recordedChunks, { type: recorder?.mimeType || "audio/webm" });
       if (blob.size === 0) return;
-      playRogerBeep();
+      elCallStatus.textContent = "Thinking…";
       const form = new FormData();
-      form.append("audio", blob, "ptt.webm");
+      form.append("audio", blob, "call.webm");
       form.append("language", currentLanguage);
       form.append("auto_reply", "true");
       try {
         const res = await fetch("/api/stt", { method: "POST", body: form });
         const data = await res.json();
         if (!data.text) {
-          appendLog("sys", "[STT] 음성이 인식되지 않았습니다 (런타임 미설치 시 텍스트 송신 사용 가능).");
+          setCaption("음성이 인식되지 않았어요. 다시 말씀하시거나 Text 버튼을 눌러 입력해 주세요.");
+          elCallStatus.textContent = "Connected";
         }
       } catch {
-        appendLog("sys", "[ERR] STT 업로드 실패");
+        setCaption("음성 전송에 실패했습니다.");
+        elCallStatus.textContent = "Connected";
       }
     };
     recorder.start();
     isRecording = true;
-    elPttBtn.classList.add("transmitting");
-    elLedTx.classList.add("on-red");
-    elAvatarBadge.textContent = "TRANSMITTING";
-    playSquelch(80);
+    btnTalk.classList.add("listening");
+    elAvatarStage.classList.add("listening");
+    elCallStatus.textContent = "Listening…";
+    playSoftChime(660, 880);
   } catch {
-    appendLog("sys", "[MIC] 마이크 권한이 거부되었습니다.");
+    setCaption("마이크 권한이 필요합니다.");
   }
 }
 
 function stopMicCapture(): void {
   if (!isRecording || !recorder) return;
   isRecording = false;
-  elPttBtn.classList.remove("transmitting");
-  elLedTx.classList.remove("on-red");
-  elAvatarBadge.textContent = "STANDBY";
+  btnTalk.classList.remove("listening");
+  elAvatarStage.classList.remove("listening");
+  elCallStatus.textContent = "Connected";
   if (recorder.state !== "inactive") {
     recorder.stop();
   }
@@ -207,7 +186,7 @@ function stopMicCapture(): void {
 
 function connectWebSocket(): void {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws/transceiver`);
+  ws = new WebSocket(`${proto}//${location.host}/ws/call`);
 
   ws.onmessage = async (event) => {
     let msg: { type: string; data: any };
@@ -218,38 +197,39 @@ function connectWebSocket(): void {
     }
     if (msg.type === "state") {
       applyFullState(msg.data);
-    } else if (msg.type === "channel_changed") {
-      applyChannelUI(msg.data.channel);
-      appendLog("sys", `[CH] TUNED TO ${msg.data.channel.callsign} (${msg.data.channel.frequency_mhz} MHz)`);
+    } else if (msg.type === "contact_changed") {
+      applyContactUI(msg.data.contact);
+      if (msg.data.call_started_at) callStartedAt = msg.data.call_started_at;
+      setCaption(`${msg.data.contact.name}님과 통화가 연결되었습니다.`);
+    } else if (msg.type === "call_reset") {
+      if (msg.data.call_started_at) callStartedAt = msg.data.call_started_at;
+      setCaption("새 통화를 시작합니다.");
     } else if (msg.type === "language_changed") {
       applyLanguageUI(msg.data.language);
-      appendLog("sys", `[LANG] VOICE STACK -> ${String(msg.data.language).toUpperCase()}`);
-    } else if (msg.type === "ptt_changed") {
-      applyModeUI(Boolean(msg.data.ptt_mode));
+      setCaption(`음성 언어: ${msg.data.language === "ko" ? "한국어 (KO)" : "English (EN)"}`);
     } else if (msg.type === "transcript") {
-      appendLog("user", `> ${msg.data.text}`);
+      setCaption(`나: ${msg.data.text}`);
     } else if (msg.type === "tool_event") {
       if (msg.data.phase === "pre_tool_call") {
-        elLedAck.classList.add("on-amber");
-        appendLog("ack", `[TOOL:${msg.data.tool_name}] ${msg.data.ack_text || "Checking..."}`);
+        setCaption(msg.data.ack_text || "확인해 볼게요…", true);
         if (msg.data.audio_wav_b64) {
           await playBase64Wav(
             msg.data.audio_wav_b64,
-            () => setSpeaking(true, "TOOL ACK"),
+            () => setSpeaking(true, "Checking…"),
             () => setSpeaking(false)
           );
         }
-      } else {
-        elLedAck.classList.remove("on-amber");
       }
     } else if (msg.type === "assistant_reply") {
-      appendLog("rx", `< ${msg.data.reply}`);
+      setCaption(msg.data.reply);
       if (msg.data.audio_wav_b64) {
         await playBase64Wav(
           msg.data.audio_wav_b64,
-          () => setSpeaking(true, "ON AIR"),
+          () => setSpeaking(true, "Speaking"),
           () => setSpeaking(false)
         );
+      } else {
+        setSpeaking(false);
       }
     }
   };
@@ -259,84 +239,73 @@ function connectWebSocket(): void {
   };
 }
 
-// Retro oscilloscope animation loop
-function startOscilloscope(): void {
-  const ctx = elScope.getContext("2d");
-  if (!ctx) return;
-  let phase = 0;
-  const draw = () => {
-    const { width, height } = elScope;
-    ctx.clearRect(0, 0, width, height);
-    ctx.strokeStyle = getComputedStyle(crtScreen).getPropertyValue("--phosphor").trim() || "#5bff94";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    const amp = isSpeaking ? 18 : isRecording ? 14 : 2.5;
-    for (let x = 0; x < width; x++) {
-      const y =
-        height / 2 +
-        Math.sin(x * 0.08 + phase) * amp * Math.sin((x / width) * Math.PI) +
-        (isSpeaking || isRecording ? (Math.random() - 0.5) * 4 : 0);
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    phase += isSpeaking ? 0.35 : isRecording ? 0.25 : 0.06;
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
-}
+// Live Call Timer
+setInterval(() => {
+  const sec = Math.max(0, Math.floor(Date.now() / 1000 - callStartedAt));
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+  elCallTimer.textContent = `${mm}:${ss}`;
+}, 1000);
 
-// Event bindings
-document.querySelectorAll<HTMLButtonElement>(".ch-btn").forEach((btn) => {
-  btn.addEventListener("click", () => void selectChannel(Number(btn.dataset.channel)));
+// Touch swipe left/right to switch contacts
+let touchStartX = 0;
+elStage.addEventListener("touchstart", (e) => {
+  touchStartX = e.changedTouches[0].clientX;
+});
+elStage.addEventListener("touchend", (e) => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if (Math.abs(dx) < 55) return;
+  const idx = contactOrder.indexOf(currentContactId);
+  const nextIdx = dx < 0 ? (idx + 1) % contactOrder.length : (idx - 1 + contactOrder.length) % contactOrder.length;
+  void selectContact(contactOrder[nextIdx]);
 });
 
-elKnob.addEventListener("click", () => {
-  const next = (currentChannel % 3) + 1;
-  void selectChannel(next);
+// UI Event Listeners
+document.querySelectorAll<HTMLButtonElement>(".contact-pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    if (pill.dataset.contact) void selectContact(pill.dataset.contact);
+  });
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((btn) => {
   btn.addEventListener("click", () => void selectLanguage(btn.dataset.lang as "ko" | "en"));
 });
 
-document.getElementById("mode-ptt")?.addEventListener("click", () => {
-  applyModeUI(true);
-  ws?.send(JSON.stringify({ type: "set_ptt", enabled: true }));
+btnTalk.addEventListener("click", () => {
+  if (isRecording) stopMicCapture();
+  else void startMicCapture();
 });
 
-document.getElementById("mode-hf")?.addEventListener("click", () => {
-  applyModeUI(false);
-  ws?.send(JSON.stringify({ type: "set_ptt", enabled: false }));
+btnMute.addEventListener("click", () => {
+  isMuted = !isMuted;
+  btnMute.classList.toggle("muted", isMuted);
+  if (isMuted && isRecording) stopMicCapture();
+  ws?.send(JSON.stringify({ type: "set_muted", muted: isMuted }));
 });
 
-elVolSlider.addEventListener("input", () => {
-  setRadioVolume(Number(elVolSlider.value) / 100);
+btnSpeaker.addEventListener("click", () => {
+  isSpeakerOn = !isSpeakerOn;
+  btnSpeaker.classList.toggle("active", isSpeakerOn);
+  setSpeakerEnabled(isSpeakerOn);
 });
 
-elPttBtn.addEventListener("pointerdown", () => {
-  if (pttMode) {
-    void startMicCapture();
-  } else if (isRecording) {
-    stopMicCapture();
-  } else {
-    void startMicCapture();
-  }
+btnKeyboard.addEventListener("click", () => {
+  const hidden = elTextDrawer.classList.toggle("hidden");
+  btnKeyboard.classList.toggle("active", !hidden);
+  if (!hidden) elTextInput.focus();
 });
 
-elPttBtn.addEventListener("pointerup", () => {
-  if (pttMode) stopMicCapture();
+btnEnd.addEventListener("click", async () => {
+  if (isRecording) stopMicCapture();
+  playEndTone();
+  await fetch("/api/call/reset", { method: "POST" });
 });
 
-elPttBtn.addEventListener("pointerleave", () => {
-  if (pttMode && isRecording) stopMicCapture();
-});
-
-elTextForm.addEventListener("submit", (ev) => {
+elTextDrawer.addEventListener("submit", (ev) => {
   ev.preventDefault();
-  const val = elTextInput.value;
+  const value = elTextInput.value;
   elTextInput.value = "";
-  void sendTextMessage(val);
+  void sendTextMessage(value);
 });
 
 if ("serviceWorker" in navigator) {
@@ -344,4 +313,3 @@ if ("serviceWorker" in navigator) {
 }
 
 connectWebSocket();
-startOscilloscope();

@@ -1,24 +1,24 @@
 manifest_version: 2
-name: transceiver
+name: call
 version: "0.1.0"
 description: >-
-  90s retro handheld transceiver PWA & real-time EN/KO voice + MLX lip-sync avatar
-  plugin for Hermes Agent with Tailscale remote calling and pre-tool-call speech acks.
+  Ultra-minimal mobile voice call PWA & EN/KO MLX speech + lip-sync avatar plugin for
+  Hermes Agent with swipeable contacts, Tailscale HTTPS remote calling, and instant pre-tool-call speech acks.
 author: jung
 license: MIT
 kind: standalone
 requires_hermes: ">=0.23.0"
 tags:
   - voice
+  - call
   - avatar
-  - transceiver
   - mlx
   - korean
   - english
   - tailscale
 provides_tools:
-  - transceiver_switch_channel
-  - transceiver_music_control
+  - call_switch_contact
+  - call_music_control
 provides_hooks:
   - pre_tool_call
   - post_tool_call
@@ -36,11 +36,11 @@ config_schema:
   preload_both_languages:
     type: boolean
     default: true
-    description: "Keep both EN and KO speech backends warm in memory for instant language switching (recommended on 64GB+ Apple Silicon)."
+    description: "Keep both EN and KO speech backends warm in memory for instant language switching."
   port:
     type: integer
     default: 8787
-    description: "Local HTTP/WebSocket port for the Transceiver Coordinator and 90s PWA UI."
+    description: "Local HTTP/WebSocket port for the Hermes Call Coordinator and mobile PWA."
   webrtc_port:
     type: integer
     default: 8082
@@ -48,7 +48,7 @@ config_schema:
   tailscale_https:
     type: boolean
     default: false
-    description: "Expose the Transceiver Coordinator over HTTPS via 'tailscale serve' for mobile PWA microphone access."
+    description: "Expose the Call Coordinator over HTTPS via 'tailscale serve' for mobile PWA microphone access."
   api_base_url:
     type: string
     default: "http://127.0.0.1:8642/v1"

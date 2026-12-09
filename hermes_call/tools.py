@@ -1,4 +1,4 @@
-"""Hermes agent tools: `transceiver_switch_channel` and `transceiver_music_control` (YouTube Music)."""
+"""Hermes agent tools: `call_switch_contact` and `call_music_control` (YouTube Music)."""
 
 from __future__ import annotations
 
@@ -11,21 +11,21 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
-from .channels import ChannelRegistry
 from .config import normalize_language
+from .contacts import ContactRegistry
 
-SWITCH_CHANNEL_SCHEMA: dict[str, Any] = {
-    "name": "transceiver_switch_channel",
+SWITCH_CONTACT_SCHEMA: dict[str, Any] = {
+    "name": "call_switch_contact",
     "description": (
-        "Switch the active 90s transceiver radio channel (1=Nous Girl, 2=Ops Desk, 3=NTV Music) "
+        "Switch the active mobile voice call contact ('aria', 'dev', 'dj' or 1/2/3) "
         "and/or voice language ('ko' or 'en')."
     ),
     "parameters": {
         "type": "object",
         "properties": {
-            "channel": {
+            "contact": {
                 "type": "string",
-                "description": "Target channel number ('1', '2', '3') or slug ('nous-girl', 'ops', 'ntv').",
+                "description": "Target contact id ('aria', 'dev', 'dj') or 1-based index ('1', '2', '3').",
             },
             "language": {
                 "type": "string",
@@ -38,9 +38,9 @@ SWITCH_CHANNEL_SCHEMA: dict[str, Any] = {
 }
 
 MUSIC_CONTROL_SCHEMA: dict[str, Any] = {
-    "name": "transceiver_music_control",
+    "name": "call_music_control",
     "description": (
-        "Control YouTube Music in the user's browser on macOS (CH 3 NTV Radio). "
+        "Control YouTube Music in the user's browser on macOS (Luma DJ contact). "
         "Supports play, pause, toggle, next, previous, status, volume_up, volume_down, mute, and search_play."
     ),
     "parameters": {
@@ -83,7 +83,6 @@ CHROMIUM_BROWSERS: tuple[str, ...] = (
     "Microsoft Edge",
 )
 
-# Pure DOM script executed inside the active YouTube Music tab (music.youtube.com).
 YTM_ACTION_JS: dict[str, str] = {
     "toggle": (
         "(function(){var b=document.querySelector('#play-pause-button');"
@@ -144,7 +143,7 @@ def _build_chromium_applescript(browser_name: str, js_code: str) -> str:
     escaped_browser = _escape_applescript_str(browser_name)
     return (
         f'tell application "{escaped_browser}"\n'
-        "  if not running then return \"NOT_RUNNING\"\n"
+        '  if not running then return "NOT_RUNNING"\n'
         "  repeat with w in windows\n"
         "    repeat with t in tabs of w\n"
         '      if (URL of t as text) contains "music.youtube.com" then\n'
@@ -161,7 +160,7 @@ def _build_safari_applescript(js_code: str) -> str:
     escaped_js = _escape_applescript_str(js_code)
     return (
         'tell application "Safari"\n'
-        "  if not running then return \"NOT_RUNNING\"\n"
+        '  if not running then return "NOT_RUNNING"\n'
         "  repeat with w in windows\n"
         "    repeat with t in tabs of w\n"
         '      if (URL of t as text) contains "music.youtube.com" then\n'
@@ -275,44 +274,43 @@ def control_youtube_music(
     }
 
 
-def make_switch_channel_handler(
+def make_switch_contact_handler(
     get_coordinator_url: Callable[[], str],
-    registry: ChannelRegistry | None = None,
+    registry: ContactRegistry | None = None,
 ) -> Callable[[dict[str, Any], Any], str]:
-    """Create the Hermes tool handler for `transceiver_switch_channel`."""
-    reg = registry or ChannelRegistry()
+    """Create the Hermes tool handler for `call_switch_contact`."""
+    reg = registry or ContactRegistry()
 
-    def handle_switch_channel(args: dict[str, Any], **kwargs: Any) -> str:
-        channel_arg = args.get("channel")
+    def handle_switch_contact(args: dict[str, Any], **kwargs: Any) -> str:
+        contact_arg = args.get("contact")
         language_arg = args.get("language")
         response: dict[str, Any] = {"ok": True}
 
-        target_channel = None
-        if channel_arg is not None and str(channel_arg).strip():
-            target_channel = reg.get(str(channel_arg))
-            if target_channel is None:
+        target_contact = None
+        if contact_arg is not None and str(contact_arg).strip():
+            target_contact = reg.get(str(contact_arg))
+            if target_contact is None:
                 return json.dumps(
                     {
                         "ok": False,
-                        "error": f"Unknown channel {channel_arg!r}. Available: 1 (nous-girl), 2 (ops), 3 (ntv).",
+                        "error": f"Unknown contact {contact_arg!r}. Available: aria, dev, dj.",
                     },
                     ensure_ascii=False,
                 )
-            response["channel"] = target_channel.to_dict()
+            response["contact"] = target_contact.to_dict()
 
         target_language = None
         if language_arg is not None and str(language_arg).strip():
             target_language = normalize_language(str(language_arg))
             response["language"] = target_language
 
-        # Best-effort notify local Coordinator if it is currently running
         base_url = get_coordinator_url().rstrip("/")
         coordinator_synced = False
         try:
-            if target_channel is not None:
+            if target_contact is not None:
                 req = urllib.request.Request(
-                    f"{base_url}/api/channel",
-                    data=json.dumps({"channel": target_channel.number}).encode("utf-8"),
+                    f"{base_url}/api/contact",
+                    data=json.dumps({"contact": target_contact.id}).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
@@ -333,11 +331,11 @@ def make_switch_channel_handler(
         response["coordinator_synced"] = coordinator_synced
         return json.dumps(response, ensure_ascii=False)
 
-    return handle_switch_channel
+    return handle_switch_contact
 
 
 def make_music_control_handler() -> Callable[[dict[str, Any], Any], str]:
-    """Create the Hermes tool handler for `transceiver_music_control`."""
+    """Create the Hermes tool handler for `call_music_control`."""
 
     def handle_music_control(args: dict[str, Any], **kwargs: Any) -> str:
         result = control_youtube_music(

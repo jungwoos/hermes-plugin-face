@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0,<80.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hermes-plugin-transceiver"
+name = "hermes-plugin-call"
 version = "0.1.0"
-description = "90s retro transceiver voice & MLX avatar plugin for Hermes Agent (EN/KO + Tailscale)"
+description = "Ultra-minimal mobile voice call & MLX avatar plugin for Hermes Agent (EN/KO + Tailscale)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -24,10 +24,10 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["transceiver*"]
+include = ["hermes_call*"]
 
 [tool.setuptools.package-data]
-transceiver = ["static/*", "static/**/*"]
+hermes_call = ["static/*", "static/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

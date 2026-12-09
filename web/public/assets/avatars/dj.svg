@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Luma DJ">
+  <defs>
+    <radialGradient id="djBg" cx="35%" cy="25%" r="80%">
+      <stop offset="0%" stop-color="#c084fc"/>
+      <stop offset="55%" stop-color="#7e22ce"/>
+      <stop offset="100%" stop-color="#1e0936"/>
+    </radialGradient>
+  </defs>
+  <rect width="240" height="240" fill="url(#djBg)"/>
+  <path d="M62 110a58 58 0 0 1 116 0" fill="none" stroke="#faf5ff" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+  <rect x="48" y="102" width="20" height="44" rx="10" fill="#faf5ff" opacity="0.95"/>
+  <rect x="172" y="102" width="20" height="44" rx="10" fill="#faf5ff" opacity="0.95"/>
+  <g fill="#f3e8ff" opacity="0.9">
+    <rect x="92" y="108" width="10" height="34" rx="5"/>
+    <rect x="115" y="92" width="10" height="58" rx="5"/>
+    <rect x="138" y="104" width="10" height="40" rx="5"/>
+  </g>
+</svg>

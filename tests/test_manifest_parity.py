@@ -38,7 +38,7 @@ class FakePluginContext:
 
 
 def _load_plugin_root_module():
-    pkg_name = "hermes_plugin_transceiver_testpkg"
+    pkg_name = "hermes_plugin_call_testpkg"
     spec = importlib.util.spec_from_file_location(
         pkg_name,
         PLUGIN_ROOT / "__init__.py",
@@ -53,7 +53,7 @@ def _load_plugin_root_module():
 
 def test_manifest_parity() -> None:
     manifest = yaml.safe_load((PLUGIN_ROOT / "plugin.yaml").read_text(encoding="utf-8"))
-    assert manifest["name"] == "transceiver"
+    assert manifest["name"] == "call"
     assert manifest["kind"] == "standalone"
     assert manifest["manifest_version"] == 2
     assert manifest["config_schema"]["language"]["default"] == "ko"
@@ -64,14 +64,14 @@ def test_manifest_parity() -> None:
 
     assert sorted(ctx.tools) == sorted(manifest["provides_tools"])
     assert sorted(ctx.hooks) == sorted(manifest["provides_hooks"])
-    assert ctx.cli_commands == ["transceiver"]
+    assert ctx.cli_commands == ["call"]
 
 
 def test_static_pwa_bundle_present() -> None:
-    static_dir = PLUGIN_ROOT / "transceiver" / "static"
+    static_dir = PLUGIN_ROOT / "hermes_call" / "static"
     assert (static_dir / "index.html").is_file()
     assert (static_dir / "manifest.webmanifest").is_file()
     assert (static_dir / "sw.js").is_file()
-    assert (static_dir / "assets" / "avatars" / "ch1-nous.svg").is_file()
-    assert (static_dir / "assets" / "avatars" / "ch2-ops.svg").is_file()
-    assert (static_dir / "assets" / "avatars" / "ch3-ntv.svg").is_file()
+    assert (static_dir / "assets" / "avatars" / "aria.svg").is_file()
+    assert (static_dir / "assets" / "avatars" / "dev.svg").is_file()
+    assert (static_dir / "assets" / "avatars" / "dj.svg").is_file()

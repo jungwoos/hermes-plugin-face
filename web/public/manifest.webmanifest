@@ -1,15 +1,15 @@
 {
-  "name": "Hermes Transceiver",
-  "short_name": "Transceiver",
-  "description": "90s Retro Handheld Transceiver for Hermes Agent (EN/KO + Tailscale)",
+  "name": "Hermes Call",
+  "short_name": "Hermes Call",
+  "description": "Ultra-minimal mobile voice call & MLX avatar interface for Hermes Agent (EN/KO + Tailscale)",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#111512",
-  "theme_color": "#1a201b",
+  "background_color": "#090b0f",
+  "theme_color": "#090b0f",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/assets/avatars/ch1-nous.svg",
+      "src": "/assets/avatars/aria.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

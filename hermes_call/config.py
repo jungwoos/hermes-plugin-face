@@ -1,4 +1,4 @@
-"""Configuration model and defaults for the Hermes Transceiver plugin."""
+"""Configuration model and defaults for the Hermes Call plugin."""
 
 from __future__ import annotations
 
@@ -27,17 +27,17 @@ def normalize_language(value: Any, fallback: LanguageCode = DEFAULT_LANGUAGE) ->
 
 
 def default_runtime_dir() -> Path:
-    """Return the isolated runtime directory (~/.hermes/transceiver-runtime)."""
-    return Path.home() / ".hermes" / "transceiver-runtime"
+    """Return the isolated runtime directory (~/.hermes/call-runtime)."""
+    return Path.home() / ".hermes" / "call-runtime"
 
 
 def default_data_dir() -> Path:
-    """Return the plugin data directory (~/.hermes/plugin-data/transceiver)."""
-    return Path.home() / ".hermes" / "plugin-data" / "transceiver"
+    """Return the plugin data directory (~/.hermes/plugin-data/call)."""
+    return Path.home() / ".hermes" / "plugin-data" / "call"
 
 
 @dataclass(frozen=True)
-class TransceiverConfig:
+class CallConfig:
     """Typed runtime configuration loaded from Hermes plugin settings or CLI flags."""
 
     language: LanguageCode = DEFAULT_LANGUAGE
@@ -48,7 +48,7 @@ class TransceiverConfig:
     api_base_url: str = DEFAULT_API_BASE_URL
 
     @classmethod
-    def from_ctx(cls, ctx: Any) -> "TransceiverConfig":
+    def from_ctx(cls, ctx: Any) -> "CallConfig":
         """Build configuration from a Hermes PluginContext."""
         if ctx is None or not hasattr(ctx, "get_config"):
             return cls()

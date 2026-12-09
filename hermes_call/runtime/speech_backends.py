@@ -7,6 +7,7 @@ import base64
 import io
 import json
 import math
+import os
 import shutil
 import struct
 import subprocess
@@ -25,7 +26,6 @@ TOOL_ACK_PHRASES: dict[LanguageCode, tuple[str, ...]] = {
     "en": ("Let me check on that.", "One moment."),
 }
 
-# Model IDs used by the MLX backends in ~/.hermes/transceiver-runtime
 KO_STT_MODEL = "mlx-community/whisper-large-v3-turbo"
 KO_TTS_MODEL = "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit"
 EN_STT_MODEL = "mlx-community/parakeet-tdt-0.6b-v2"
@@ -57,7 +57,7 @@ class SynthesisResult:
 
 
 def synthesize_sine_wav(duration_sec: float = 0.25, freq_hz: float = 520.0, sample_rate: int = 24000) -> bytes:
-    """Generate a clean fallback PCM WAV beep/tone when no local TTS engine is available."""
+    """Generate a clean fallback PCM WAV chime when no local TTS engine is available."""
     n_samples = max(1, int(sample_rate * duration_sec))
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
@@ -80,7 +80,7 @@ def _macos_say_wav(text: str, language: LanguageCode, timeout: float = 15.0) -> 
     if not say_bin or not afconvert_bin:
         return None
     voice = "Yuna" if language == "ko" else "Samantha"
-    with tempfile.TemporaryDirectory(prefix="hermes-tts-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="hermes-call-tts-") as tmp:
         aiff_path = Path(tmp) / "out.aiff"
         wav_path = Path(tmp) / "out.wav"
         try:
@@ -91,7 +91,6 @@ def _macos_say_wav(text: str, language: LanguageCode, timeout: float = 15.0) -> 
                 check=False,
             )
             if proc.returncode != 0 or not aiff_path.is_file():
-                # Retry without explicit voice name in case the voice isn't downloaded
                 proc = subprocess.run(
                     [say_bin, "-o", str(aiff_path), text],
                     capture_output=True,
@@ -138,7 +137,6 @@ class SpeechBackend(abc.ABC):
         return self._warm
 
     def warmup(self) -> bool:
-        """Mark backend warm (and validate isolated runtime availability)."""
         self._warm = True
         return self.is_runtime_available
 
@@ -161,12 +159,10 @@ class SpeechBackend(abc.ABC):
         """Synthesize text into 16-bit PCM WAV bytes."""
 
     def _run_runtime_worker(self, command: dict[str, Any], timeout: float = 60.0) -> dict[str, Any] | None:
-        """Invoke the isolated runtime worker script inside ~/.hermes/transceiver-runtime/.venv."""
+        """Invoke the isolated runtime worker script inside ~/.hermes/call-runtime/.venv."""
         worker_script = self.runtime_dir / "speech_worker.py"
         if not self.is_runtime_available or not worker_script.is_file():
             return None
-        import os
-
         clean_env = {
             k: v
             for k, v in os.environ.items()
@@ -420,7 +416,6 @@ class SpeechBackendManager:
             return backend
 
     def next_tool_ack_phrase(self, language: LanguageCode | None = None) -> str:
-        """Rotate through natural tool-wait acknowledgement phrases for the active language."""
         with self._lock:
             lang = normalize_language(language, fallback=self._active_language) if language else self._active_language
             phrases = TOOL_ACK_PHRASES[lang]

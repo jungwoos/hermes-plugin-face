@@ -15,8 +15,6 @@ from ..tailscale import get_tailscale_status
 
 @dataclass
 class AvatarServerState:
-    """Live state of the optional AvatarVoice media server."""
-
     running: bool
     pid: int | None
     port: int
@@ -38,7 +36,7 @@ class AvatarServerState:
 
 
 class AvatarVoiceRunner:
-    """Manages ~/.hermes/transceiver-runtime/AvatarVoice process lifecycle and avatar hot-swap."""
+    """Manages ~/.hermes/call-runtime/AvatarVoice process lifecycle and avatar hot-swap."""
 
     def __init__(self, webrtc_port: int = 8082, runtime_dir: Path | None = None) -> None:
         self.webrtc_port = webrtc_port
@@ -68,7 +66,6 @@ class AvatarVoiceRunner:
         return None
 
     def start(self, avatar_asset: str | None = None) -> AvatarServerState:
-        """Launch AvatarVoice WebRTC media server with LAN + Tailscale ICE host candidates."""
         ts = get_tailscale_status()
         candidates = ts.ice_host_candidates()
         self._current_avatar = avatar_asset
@@ -81,7 +78,7 @@ class AvatarVoiceRunner:
                 avatar_asset=avatar_asset,
                 ice_host_candidates=candidates,
                 available=False,
-                reason="AvatarVoice runtime not installed. Run `hermes transceiver setup`.",
+                reason="AvatarVoice runtime not installed. Run `hermes call setup`.",
             )
 
         if self.is_running():
@@ -118,12 +115,10 @@ class AvatarVoiceRunner:
         return self.status()
 
     def swap_avatar(self, avatar_asset: str) -> AvatarServerState:
-        """Update the active avatar asset for channel switching."""
         self._current_avatar = avatar_asset
         return self.status()
 
     def stop(self) -> None:
-        """Gracefully terminate the AvatarVoice subprocess if running."""
         if self._proc is None:
             return
         if self._proc.poll() is None:

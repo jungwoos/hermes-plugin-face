@@ -1,0 +1,18 @@
+{
+  "name": "Hermes Call",
+  "short_name": "Hermes Call",
+  "description": "Ultra-minimal mobile voice call & MLX avatar interface for Hermes Agent (EN/KO + Tailscale)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090b0f",
+  "theme_color": "#090b0f",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/assets/avatars/aria.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

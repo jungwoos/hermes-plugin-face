@@ -1,4 +1,4 @@
-"""Tests for Coordinator FastAPI/WS, pre_tool_call hook, YouTube Music tool, and Tailscale helpers."""
+"""Tests for Hermes Call Coordinator FastAPI/WS, pre_tool_call hook, YouTube Music tool, and Tailscale helpers."""
 
 from __future__ import annotations
 
@@ -7,16 +7,16 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from transceiver.config import TransceiverConfig
-from transceiver.coordinator import create_coordinator_app
-from transceiver.hooks import make_post_tool_call_hook, make_pre_tool_call_hook
-from transceiver.runtime.speech_backends import SpeechBackendManager
-from transceiver.tailscale import TailscaleStatus
-from transceiver.tools import control_youtube_music
+from hermes_call.config import CallConfig
+from hermes_call.coordinator import create_coordinator_app
+from hermes_call.hooks import make_post_tool_call_hook, make_pre_tool_call_hook
+from hermes_call.runtime.speech_backends import SpeechBackendManager
+from hermes_call.tailscale import TailscaleStatus
+from hermes_call.tools import control_youtube_music
 
 
-def test_coordinator_health_channel_language_and_tool_event(tmp_path: Path) -> None:
-    cfg = TransceiverConfig(language="ko", port=8787, webrtc_port=8082)
+def test_coordinator_health_contact_language_and_tool_event(tmp_path: Path) -> None:
+    cfg = CallConfig(language="ko", port=8787, webrtc_port=8082)
     speech = SpeechBackendManager(default_language="ko", preload_both=True, runtime_dir=tmp_path)
     app = create_coordinator_app(cfg, speech=speech)
     client = TestClient(app)
@@ -24,12 +24,12 @@ def test_coordinator_health_channel_language_and_tool_event(tmp_path: Path) -> N
     r = client.get("/api/health")
     assert r.status_code == 200
     assert r.json()["language"] == "ko"
-    assert r.json()["channel"] == 1
+    assert r.json()["contact"] == "aria"
 
-    # Switch to CH 3 (NTV)
-    r_ch = client.post("/api/channel", json={"channel": "ntv"})
-    assert r_ch.status_code == 200
-    assert r_ch.json()["channel"]["number"] == 3
+    # Switch to Luma DJ
+    r_c = client.post("/api/contact", json={"contact": "dj"})
+    assert r_c.status_code == 200
+    assert r_c.json()["contact"]["id"] == "dj"
 
     # Switch to EN
     r_lang = client.post("/api/language", json={"language": "en"})
@@ -37,14 +37,14 @@ def test_coordinator_health_channel_language_and_tool_event(tmp_path: Path) -> N
     assert r_lang.json()["language"] == "en"
 
     # WebSocket receives live tool_event with immediate ack phrase + WAV
-    with client.websocket_connect("/ws/transceiver") as ws:
+    with client.websocket_connect("/ws/call") as ws:
         init_msg = ws.receive_json()
         assert init_msg["type"] == "state"
-        assert init_msg["data"]["active_channel"]["number"] == 3
+        assert init_msg["data"]["active_contact"]["id"] == "dj"
 
         r_evt = client.post(
             "/api/internal/tool-event",
-            json={"phase": "pre_tool_call", "tool_name": "transceiver_music_control", "task_id": "t1"},
+            json={"phase": "pre_tool_call", "tool_name": "call_music_control", "task_id": "t1"},
         )
         assert r_evt.status_code == 200
 
@@ -65,9 +65,8 @@ def test_pre_and_post_tool_call_hooks_are_non_blocking() -> None:
     pre = make_pre_tool_call_hook(lambda: "http://127.0.0.1:8787", notifier=fake_notifier)
     post = make_post_tool_call_hook(lambda: "http://127.0.0.1:8787", notifier=fake_notifier)
 
-    # Returning None guarantees Hermes proceeds without blocking
     assert pre(tool_name="web_search", args={"query": "hermes"}, task_id="abc") is None
-    assert pre(tool_name="transceiver_switch_channel", args={"channel": "2"}, task_id="abc") is None
+    assert pre(tool_name="call_switch_contact", args={"contact": "dev"}, task_id="abc") is None
     assert post(tool_name="web_search", result="ok", task_id="abc") is None
 
     assert len(recorded) == 2
@@ -87,9 +86,9 @@ def test_youtube_music_control_mock_runner() -> None:
     assert res["browser"] == "Google Chrome"
     assert res["now_playing"]["title"] == "Plastic Love"
 
-    res_search = control_youtube_music(action="search_play", query="city pop 90s", runner=lambda s: (True, "opened"))
+    res_search = control_youtube_music(action="search_play", query="city pop", runner=lambda s: (True, "opened"))
     assert res_search["ok"] is True
-    assert "music.youtube.com/search?q=city+pop+90s" in res_search["url"]
+    assert "music.youtube.com/search?q=city+pop" in res_search["url"]
 
 
 def test_tailscale_ice_candidates_dedup() -> None:

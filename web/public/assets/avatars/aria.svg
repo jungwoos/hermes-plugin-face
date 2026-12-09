@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Aria">
+  <defs>
+    <radialGradient id="ariaBg" cx="35%" cy="25%" r="80%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="55%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#062825"/>
+    </radialGradient>
+  </defs>
+  <rect width="240" height="240" fill="url(#ariaBg)"/>
+  <circle cx="120" cy="96" r="42" fill="#ecfdf5" opacity="0.92"/>
+  <path d="M52 214c8-42 36-64 68-64s60 22 68 64" fill="#ecfdf5" opacity="0.88"/>
+  <circle cx="120" cy="120" r="112" fill="none" stroke="#a7f3d0" stroke-width="2" opacity="0.35"/>
+</svg>

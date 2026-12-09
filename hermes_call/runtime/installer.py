@@ -1,8 +1,4 @@
-"""Isolated runtime installer for ~/.hermes/transceiver-runtime.
-
-Installs MLX speech stacks (EN/KO) and optional AvatarVoice (pinned commit SHA,
-CC BY-NC 4.0) into an isolated uv virtualenv outside the MIT plugin repository.
-"""
+"""Isolated runtime installer for ~/.hermes/call-runtime."""
 
 from __future__ import annotations
 
@@ -30,13 +26,13 @@ CC_BY_NC_NOTICE = """
 ==============================================================================
   OPTIONAL MEDIA RUNTIME LICENSE NOTICE (CC BY-NC 4.0)
 ==============================================================================
-  `hermes-plugin-transceiver` itself is MIT-licensed.
-  However, installing the optional local lip-sync avatar engine (`AvatarVoice`
-  / `AvatarForcing`) downloads third-party weights and code licensed under
+  `hermes-plugin-call` itself is MIT-licensed.
+  Installing the optional local lip-sync avatar engine (`AvatarVoice` /
+  `AvatarForcing`) downloads third-party weights and code licensed under
   Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0) for personal /
   non-commercial use only.
 
-  Speech models installed in ~/.hermes/transceiver-runtime:
+  Runtime directory: ~/.hermes/call-runtime
     - KO STT: mlx-community/whisper-large-v3-turbo (MIT)
     - KO TTS: mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit (Apache-2.0)
     - EN STT: mlx-community/parakeet-tdt-0.6b-v2 (CC-BY-4.0)
@@ -46,7 +42,7 @@ CC_BY_NC_NOTICE = """
 """.strip()
 
 SPEECH_WORKER_SOURCE = '''#!/usr/bin/env python3
-"""Isolated MLX STT/TTS worker invoked by Hermes Transceiver Plugin."""
+"""Isolated MLX STT/TTS worker invoked by Hermes Call Plugin."""
 from __future__ import annotations
 
 import base64
@@ -54,7 +50,6 @@ import io
 import json
 import sys
 import wave
-from pathlib import Path
 
 
 def _numpy_to_wav_bytes(audio_array, sample_rate: int = 24000) -> bytes:
@@ -83,7 +78,6 @@ def handle_stt(req: dict) -> dict:
         out = mlx_whisper.transcribe(audio_path, path_or_hf_repo=model, language="ko")
         return {"ok": True, "text": (out.get("text") or "").strip(), "engine": "mlx-whisper"}
 
-    # English: prefer parakeet-mlx, fallback to mlx-whisper
     try:
         from parakeet_mlx import from_pretrained
 
@@ -160,8 +154,6 @@ if __name__ == "__main__":
 
 @dataclass(frozen=True)
 class InstallPlan:
-    """Resolved runtime installation parameters."""
-
     runtime_dir: Path
     languages: tuple[str, ...]
     install_avatar: bool
@@ -170,7 +162,6 @@ class InstallPlan:
 
 
 def find_uv_binary() -> str | None:
-    """Locate `uv` on PATH or in ~/.local/bin."""
     found = shutil.which("uv")
     if found:
         return found
@@ -197,10 +188,6 @@ def _run_cmd(args: list[str], cwd: Path | None = None, timeout: float = 600.0) -
 
 
 def require_cc_by_nc_consent(accepted_flag: bool) -> tuple[bool, str]:
-    """Enforce explicit user consent for CC BY-NC 4.0 runtime components.
-
-    Fails cleanly in non-interactive / unattended runs when --accept-cc-by-nc is omitted.
-    """
     if accepted_flag:
         return True, "CC BY-NC 4.0 consent confirmed via --accept-cc-by-nc."
     if not sys.stdin.isatty():
@@ -220,7 +207,6 @@ def require_cc_by_nc_consent(accepted_flag: bool) -> tuple[bool, str]:
 
 
 def runtime_status(runtime_dir: Path | None = None) -> dict[str, Any]:
-    """Inspect ~/.hermes/transceiver-runtime installation state."""
     root = runtime_dir or default_runtime_dir()
     venv_python = root / ".venv" / "bin" / "python"
     avatar_dir = root / "AvatarVoice"
@@ -252,7 +238,6 @@ def setup_runtime(
     prefetch_models: bool = True,
     dry_run: bool = False,
 ) -> tuple[bool, list[str]]:
-    """Create ~/.hermes/transceiver-runtime venv, clone pinned AvatarVoice, and install MLX packages."""
     logs: list[str] = []
     root = runtime_dir or default_runtime_dir()
     languages = ("ko", "en") if lang == "all" else (lang,)
@@ -265,7 +250,7 @@ def setup_runtime(
 
     uv_bin = find_uv_binary()
     if not uv_bin:
-        return False, ["`uv` is required to create ~/.hermes/transceiver-runtime. Install uv first."]
+        return False, ["`uv` is required to create ~/.hermes/call-runtime. Install uv first."]
 
     plan = InstallPlan(
         runtime_dir=root,
@@ -284,11 +269,9 @@ def setup_runtime(
     venv_dir = root / ".venv"
     venv_python = venv_dir / "bin" / "python"
 
-    # 1. Create isolated uv virtualenv
     if not venv_python.is_file():
         ok, out = _run_cmd([uv_bin, "venv", "--python", plan.python_version, str(venv_dir)], timeout=180.0)
         if not ok:
-            # Fallback to default Python if 3.12 isn't installed
             ok, out = _run_cmd([uv_bin, "venv", str(venv_dir)], timeout=180.0)
         if not ok:
             logs.append(f"Failed to create uv venv: {out}")
@@ -297,30 +280,23 @@ def setup_runtime(
     else:
         logs.append(f"Reusing existing venv at {venv_dir}")
 
-    # 2. Install MLX speech packages
     packages = ["numpy", "soundfile", "huggingface_hub"]
     if "ko" in languages:
         packages.extend(["mlx-whisper", "mlx-audio"])
     if "en" in languages:
         packages.extend(["parakeet-mlx", "mlx-audio"])
-    # Deduplicate preserving order
     packages = list(dict.fromkeys(packages))
-    ok, out = _run_cmd(
-        [uv_bin, "pip", "install", "--python", str(venv_python), *packages],
-        timeout=600.0,
-    )
+    ok, out = _run_cmd([uv_bin, "pip", "install", "--python", str(venv_python), *packages], timeout=600.0)
     if not ok:
         logs.append(f"Failed installing MLX speech packages: {out[-800:]}")
         return False, logs
     logs.append(f"Installed MLX speech packages: {', '.join(packages)}")
 
-    # 3. Write isolated speech worker
     worker_path = root / "speech_worker.py"
     worker_path.write_text(SPEECH_WORKER_SOURCE, encoding="utf-8")
     os.chmod(worker_path, 0o755)
     logs.append(f"Installed speech worker: {worker_path}")
 
-    # 4. Clone AvatarVoice at pinned 40-char commit SHA
     avatar_dir = root / "AvatarVoice"
     if install_avatar:
         if not (avatar_dir / ".git").exists():
@@ -334,7 +310,6 @@ def setup_runtime(
             return False, logs
         logs.append(f"Pinned AvatarVoice @ {AVATAR_VOICE_PINNED_SHA[:12]}")
 
-    # 5. Prefetch HuggingFace speech weights (non-fatal per model so partial offline works)
     prefetched: list[str] = []
     if prefetch_models:
         models_to_fetch: list[str] = []
@@ -343,10 +318,7 @@ def setup_runtime(
         if "en" in languages:
             models_to_fetch.extend([EN_STT_MODEL])
         for repo_id in models_to_fetch:
-            code = (
-                "from huggingface_hub import snapshot_download; "
-                f"print(snapshot_download({repo_id!r}))"
-            )
+            code = f"from huggingface_hub import snapshot_download; print(snapshot_download({repo_id!r}))"
             ok, out = _run_cmd([str(venv_python), "-c", code], timeout=900.0)
             if ok:
                 prefetched.append(repo_id)

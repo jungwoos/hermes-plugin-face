@@ -3,146 +3,118 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#181d19" />
+    <meta name="theme-color" content="#090b0f" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>HERMES HT-90 · Transceiver</title>
+    <title>Hermes Call</title>
   </head>
   <body>
-    <main class="desk">
-      <section class="radio-unit" aria-label="Hermes HT-90 Transceiver">
-        <!-- Antenna & Top Hardware Deck -->
-        <header class="top-deck">
-          <div class="antenna-stub" aria-hidden="true"></div>
-          <div class="model-plate">
-            <span class="brand">HERMES</span>
-            <span class="model-code">HT-90 · MLX VOICE</span>
+    <main id="call-shell" class="call-shell">
+      <div class="ambient-aura" aria-hidden="true"></div>
+
+      <!-- Top Floating Bar -->
+      <header class="top-bar">
+        <div class="net-pill">
+          <span id="net-dot" class="net-dot"></span>
+          <span id="net-label">LAN</span>
+        </div>
+
+        <div class="lang-pill" role="group" aria-label="Voice language">
+          <button id="lang-ko" class="lang-btn active" data-lang="ko" type="button">KO</button>
+          <button id="lang-en" class="lang-btn" data-lang="en" type="button">EN</button>
+        </div>
+      </header>
+
+      <!-- Center Swipeable Call Stage -->
+      <section id="call-stage" class="call-stage" aria-label="Active voice call">
+        <div class="caller-meta">
+          <h1 id="caller-name" class="caller-name">Aria</h1>
+          <p id="caller-subtitle" class="caller-subtitle">Personal Assistant</p>
+          <div class="call-timer-row">
+            <span id="call-status" class="call-status">Connected</span>
+            <span class="sep">·</span>
+            <span id="call-timer" class="call-timer">00:00</span>
           </div>
-          <div class="led-strip" aria-label="Status LEDs">
-            <span class="led-item"><i id="led-pwr" class="led on-green"></i>PWR</span>
-            <span class="led-item"><i id="led-tx" class="led"></i>TX</span>
-            <span class="led-item"><i id="led-rx" class="led"></i>RX</span>
-            <span class="led-item"><i id="led-ack" class="led"></i>ACK</span>
+        </div>
+
+        <div id="avatar-stage" class="avatar-stage">
+          <div class="halo halo-outer" aria-hidden="true"></div>
+          <div class="halo halo-inner" aria-hidden="true"></div>
+          <div class="avatar-ring">
+            <img id="avatar-img" src="/assets/avatars/aria.svg" alt="Active contact avatar" />
           </div>
-        </header>
-
-        <!-- Recessed Phosphor CRT / LCD Display -->
-        <section class="crt-bezel">
-          <div id="crt-screen" class="crt-screen">
-            <div class="crt-header">
-              <div>
-                <span id="ch-callsign" class="crt-callsign">CH 1 · NOUS</span>
-                <span id="ch-role" class="crt-role">메인 음성 비서</span>
-              </div>
-              <div class="crt-freq-box">
-                <span id="ch-freq" class="crt-freq">144.390</span>
-                <span class="crt-unit">MHz</span>
-              </div>
-            </div>
-
-            <div class="crt-stage">
-              <div class="avatar-frame" id="avatar-frame">
-                <img id="avatar-img" src="/assets/avatars/ch1-nous.svg" alt="Channel Avatar" />
-                <div class="avatar-scanline" aria-hidden="true"></div>
-                <span id="avatar-badge" class="avatar-badge">STANDBY</span>
-              </div>
-
-              <div class="telemetry-col">
-                <div class="rf-meter">
-                  <span class="meter-label">RF / SIG</span>
-                  <div id="rf-bars" class="rf-bars" aria-hidden="true">
-                    <span class="bar active"></span>
-                    <span class="bar active"></span>
-                    <span class="bar active"></span>
-                    <span class="bar active"></span>
-                    <span class="bar active"></span>
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                    <span class="bar"></span>
-                  </div>
-                </div>
-                <canvas id="scope" width="220" height="58" aria-label="Audio oscilloscope"></canvas>
-                <div class="badge-row">
-                  <span id="badge-lang" class="crt-chip">LANG: KO</span>
-                  <span id="badge-mode" class="crt-chip">HANDS-FREE</span>
-                  <span id="badge-net" class="crt-chip">LAN</span>
-                </div>
-              </div>
-            </div>
-
-            <div id="log-feed" class="crt-log" role="log" aria-live="polite">
-              <div class="log-line sys">[SYS] HT-90 READY · SELECT CHANNEL OR PRESS PTT</div>
-            </div>
+          <div id="eq-bars" class="eq-bars" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
           </div>
-        </section>
+        </div>
 
-        <!-- Tactile Control Panel -->
-        <section class="control-deck">
-          <!-- Rotary Channel Selector -->
-          <div class="knob-panel">
-            <span class="panel-label">CHANNEL DIAL</span>
-            <div class="rotary-wrap">
-              <button id="rotary-knob" class="rotary-knob" type="button" aria-label="Rotate channel">
-                <span class="knob-notch"></span>
-                <span id="knob-num" class="knob-num">01</span>
-              </button>
-              <div class="channel-buttons" role="radiogroup" aria-label="Radio channels">
-                <button class="ch-btn active" data-channel="1" type="button">CH1 NOUS</button>
-                <button class="ch-btn" data-channel="2" type="button">CH2 OPS</button>
-                <button class="ch-btn" data-channel="3" type="button">CH3 NTV</button>
-              </div>
-            </div>
-          </div>
+        <!-- Contact Switcher Pills (also swipe left/right anywhere on stage) -->
+        <nav class="contact-switcher" aria-label="Switch contact">
+          <button class="contact-pill active" data-contact="aria" type="button">Aria</button>
+          <button class="contact-pill" data-contact="dev" type="button">Dev</button>
+          <button class="contact-pill" data-contact="dj" type="button">Luma DJ</button>
+        </nav>
 
-          <!-- Language & Mode Switches -->
-          <div class="switch-panel">
-            <div class="switch-group">
-              <span class="panel-label">VOICE STACK</span>
-              <div class="seg-switch" role="group" aria-label="Voice language">
-                <button id="lang-ko" class="seg-btn active" data-lang="ko" type="button">KO</button>
-                <button id="lang-en" class="seg-btn" data-lang="en" type="button">EN</button>
-              </div>
-            </div>
-
-            <div class="switch-group">
-              <span class="panel-label">TX MODE</span>
-              <div class="seg-switch" role="group" aria-label="Transmit mode">
-                <button id="mode-hf" class="seg-btn active" data-mode="handsfree" type="button">VOX</button>
-                <button id="mode-ptt" class="seg-btn" data-mode="ptt" type="button">PTT</button>
-              </div>
-            </div>
-
-            <div class="switch-group">
-              <span class="panel-label">SQUELCH / VOL</span>
-              <input id="vol-slider" type="range" min="0" max="100" value="85" aria-label="Volume" />
-            </div>
-          </div>
-        </section>
-
-        <!-- Push-to-Talk & Quick Text Transmission -->
-        <section class="tx-deck">
-          <button id="ptt-btn" class="ptt-btn" type="button">
-            <span class="ptt-dot"></span>
-            <span id="ptt-label">HOLD OR TAP TO TRANSMIT</span>
-          </button>
-
-          <form id="text-form" class="text-form">
-            <input
-              id="text-input"
-              type="text"
-              autocomplete="off"
-              placeholder="텍스트 송신 (예: 유튜브 뮤직 다음 곡 틀어줘)..."
-            />
-            <button type="submit" class="send-btn">TX</button>
-          </form>
-        </section>
-
-        <!-- Speaker Grille -->
-        <footer class="speaker-grille" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span><span></span>
-        </footer>
+        <!-- Minimal Floating Live Caption / Tool Ack -->
+        <div id="caption-box" class="caption-box" role="status" aria-live="polite">
+          <span id="caption-text" class="caption-text">탭해서 말하거나 좌우로 스와이프해 통화 상대를 전환하세요</span>
+        </div>
       </section>
+
+      <!-- Slide-up Quick Message Drawer -->
+      <form id="text-drawer" class="text-drawer hidden">
+        <input
+          id="text-input"
+          type="text"
+          autocomplete="off"
+          placeholder="메시지 보내기 (예: 유튜브 뮤직 다음 곡 틀어줘)..."
+        />
+        <button type="submit" class="send-pill" aria-label="Send message">↑</button>
+      </form>
+
+      <!-- Bottom Frosted Glass Call Controls -->
+      <footer class="call-dock" aria-label="Call controls">
+        <button id="btn-mute" class="dock-btn" type="button" aria-label="Mute microphone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+          <span>Mute</span>
+        </button>
+
+        <button id="btn-keyboard" class="dock-btn" type="button" aria-label="Toggle text input">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="3"/>
+            <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8"/>
+          </svg>
+          <span>Text</span>
+        </button>
+
+        <button id="btn-talk" class="dock-btn primary-orb" type="button" aria-label="Talk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          </svg>
+        </button>
+
+        <button id="btn-speaker" class="dock-btn active" type="button" aria-label="Toggle speaker">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <span>Audio</span>
+        </button>
+
+        <button id="btn-end" class="dock-btn danger" type="button" aria-label="Reset call">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+          </svg>
+          <span>End</span>
+        </button>
+      </footer>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

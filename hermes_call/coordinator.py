@@ -1,4 +1,4 @@
-"""Transceiver Coordinator (:8787) — FastAPI + WebSocket bridge between 90s PWA, Hermes Gateway API, and Speech/Avatar runtime."""
+"""Hermes Call Coordinator (:8787) — FastAPI + WebSocket bridge for the ultra-minimal mobile voice call PWA."""
 
 from __future__ import annotations
 
@@ -16,13 +16,13 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, Web
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .channels import ChannelPreset, ChannelRegistry
-from .config import LanguageCode, TransceiverConfig, normalize_language
+from .config import CallConfig, LanguageCode, normalize_language
+from .contacts import ContactPreset, ContactRegistry
 from .runtime.avatar_runner import AvatarVoiceRunner
 from .runtime.speech_backends import SpeechBackendManager
 from .tailscale import get_tailscale_status
 
-logger = logging.getLogger("hermes.plugin.transceiver")
+logger = logging.getLogger("hermes.plugin.call")
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -38,35 +38,34 @@ def _get_api_server_key() -> str | None:
 
 
 @dataclass
-class CoordinatorState:
-    """Mutable live state of the Transceiver Coordinator."""
+class CallState:
+    """Mutable live state of the Hermes Call Coordinator."""
 
-    config: TransceiverConfig
-    channels: ChannelRegistry
+    config: CallConfig
+    contacts: ContactRegistry
     speech: SpeechBackendManager
     avatar: AvatarVoiceRunner
-    active_channel_number: int = 1
-    ptt_mode: bool = False
-    is_transmitting: bool = False
+    active_contact_id: str = "aria"
+    muted: bool = False
+    call_started_at: float = field(default_factory=time.time)
     last_tool_event: dict[str, Any] | None = None
-    sessions: dict[int, list[dict[str, str]]] = field(default_factory=dict)
+    sessions: dict[str, list[dict[str, str]]] = field(default_factory=dict)
 
     @property
-    def active_channel(self) -> ChannelPreset:
-        ch = self.channels.get(self.active_channel_number)
-        if ch is not None:
-            return ch
-        all_ch = self.channels.list_channels()
-        return all_ch[0]
+    def active_contact(self) -> ContactPreset:
+        c = self.contacts.get(self.active_contact_id)
+        if c is not None:
+            return c
+        return self.contacts.list_contacts()[0]
 
     def snapshot(self) -> dict[str, Any]:
         ts = get_tailscale_status()
         return {
-            "active_channel": self.active_channel.to_dict(),
-            "channels": [c.to_dict() for c in self.channels.list_channels()],
+            "active_contact": self.active_contact.to_dict(),
+            "contacts": [c.to_dict() for c in self.contacts.list_contacts()],
             "language": self.speech.active_language,
-            "ptt_mode": self.ptt_mode,
-            "is_transmitting": self.is_transmitting,
+            "muted": self.muted,
+            "call_started_at": self.call_started_at,
             "speech": self.speech.status(),
             "avatar": self.avatar.status().to_dict(),
             "tailscale": ts.to_dict(),
@@ -75,7 +74,7 @@ class CoordinatorState:
 
 
 class ConnectionHub:
-    """Tracks connected WebSocket PWA clients and broadcasts state/audio events."""
+    """Tracks connected WebSocket PWA clients and broadcasts call state & audio events."""
 
     def __init__(self) -> None:
         self._clients: set[WebSocket] = set()
@@ -102,23 +101,20 @@ class ConnectionHub:
 async def stream_hermes_completion(
     *,
     api_base_url: str,
-    channel: ChannelPreset,
+    contact: ContactPreset,
     language: LanguageCode,
     history: list[dict[str, str]],
     user_text: str,
     timeout: float = 45.0,
 ) -> tuple[str, bool]:
-    """Send a channel-scoped turn to Hermes Gateway API (:8642/v1/chat/completions) via SSE.
-
-    Returns (assistant_text, connected_to_gateway).
-    """
+    """Send a contact-scoped turn to Hermes Gateway API (:8642/v1/chat/completions) via SSE."""
     lang_directive = (
         "Respond naturally in Korean (한국어) unless the user explicitly speaks another language."
         if language == "ko"
         else "Respond naturally in concise spoken English."
     )
     messages = [
-        {"role": "system", "content": f"{channel.system_prompt}\n{lang_directive}"},
+        {"role": "system", "content": f"{contact.system_prompt}\n{lang_directive}"},
         *history[-10:],
         {"role": "user", "content": user_text},
     ]
@@ -132,7 +128,7 @@ async def stream_hermes_completion(
         "model": "hermes-agent",
         "messages": messages,
         "stream": True,
-        "user": f"transceiver-ch{channel.number}-{channel.slug}",
+        "user": f"hermes-call-{contact.id}",
     }
 
     chunks: list[str] = []
@@ -162,55 +158,54 @@ async def stream_hermes_completion(
     except Exception as exc:
         logger.debug("Hermes Gateway API unavailable at %s: %s", url, exc)
 
-    # Graceful local radio response when Hermes Gateway API isn't started yet
     if language == "ko":
         fallback = (
-            f"[{channel.callsign}] 수신 완료: \"{user_text}\". "
-            "현재 Hermes Gateway API(:8642)가 오프라인이라 로컬 대기 모드로 응답했습니다."
+            f"{contact.name}입니다. \"{user_text}\" 잘 들었어요. "
+            "현재 Hermes Gateway API(:8642)가 오프라인이라 로컬 대기 모드로 응답 중이에요."
         )
     else:
         fallback = (
-            f"[{channel.callsign}] Copy that: \"{user_text}\". "
-            "Hermes Gateway API (:8642) is currently offline, replying in local standby mode."
+            f"This is {contact.name}. I heard \"{user_text}\". "
+            "Hermes Gateway API (:8642) is currently offline, so I'm replying in local standby mode."
         )
     return fallback, False
 
 
 def create_coordinator_app(
-    config: TransceiverConfig | None = None,
+    config: CallConfig | None = None,
     *,
-    channels: ChannelRegistry | None = None,
+    contacts: ContactRegistry | None = None,
     speech: SpeechBackendManager | None = None,
     avatar: AvatarVoiceRunner | None = None,
 ) -> FastAPI:
-    """Build the FastAPI application for the Transceiver Coordinator (:8787)."""
-    cfg = config or TransceiverConfig()
-    channel_reg = channels or ChannelRegistry(default_language=cfg.language)
+    """Build the FastAPI application for the Hermes Call Coordinator (:8787)."""
+    cfg = config or CallConfig()
+    contact_reg = contacts or ContactRegistry(default_language=cfg.language)
     speech_mgr = speech or SpeechBackendManager(
         default_language=cfg.language,
         preload_both=cfg.preload_both_languages,
     )
     avatar_runner = avatar or AvatarVoiceRunner(webrtc_port=cfg.webrtc_port)
 
-    state = CoordinatorState(
+    state = CallState(
         config=cfg,
-        channels=channel_reg,
+        contacts=contact_reg,
         speech=speech_mgr,
         avatar=avatar_runner,
     )
     hub = ConnectionHub()
 
-    app = FastAPI(title="Hermes Transceiver Coordinator", version="0.1.0")
-    app.state.transceiver = state
+    app = FastAPI(title="Hermes Call Coordinator", version="0.1.0")
+    app.state.call_state = state
     app.state.hub = hub
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
         return {
             "ok": True,
-            "service": "hermes-transceiver",
+            "service": "hermes-call",
             "language": state.speech.active_language,
-            "channel": state.active_channel.number,
+            "contact": state.active_contact.id,
         }
 
     @app.get("/api/state")
@@ -228,18 +223,27 @@ def create_coordinator_app(
             "lan_ips": ts.lan_ips,
         }
 
-    @app.post("/api/channel")
-    async def switch_channel(body: dict[str, Any]) -> dict[str, Any]:
-        target = body.get("channel")
+    @app.post("/api/contact")
+    async def switch_contact(body: dict[str, Any]) -> dict[str, Any]:
+        target = body.get("contact")
         if target is None:
-            raise HTTPException(status_code=400, detail="Missing 'channel' field")
-        preset = state.channels.get(target)
+            raise HTTPException(status_code=400, detail="Missing 'contact' field")
+        preset = state.contacts.get(target)
         if preset is None:
-            raise HTTPException(status_code=404, detail=f"Unknown channel: {target}")
-        state.active_channel_number = preset.number
+            raise HTTPException(status_code=404, detail=f"Unknown contact: {target}")
+        state.active_contact_id = preset.id
+        state.call_started_at = time.time()
         state.avatar.swap_avatar(preset.avatar_asset)
-        await hub.broadcast("channel_changed", {"channel": preset.to_dict()})
-        return {"ok": True, "channel": preset.to_dict()}
+        await hub.broadcast("contact_changed", {"contact": preset.to_dict(), "call_started_at": state.call_started_at})
+        return {"ok": True, "contact": preset.to_dict()}
+
+    @app.post("/api/call/reset")
+    async def reset_call() -> dict[str, Any]:
+        contact = state.active_contact
+        state.sessions.pop(contact.id, None)
+        state.call_started_at = time.time()
+        await hub.broadcast("call_reset", {"contact": contact.id, "call_started_at": state.call_started_at})
+        return {"ok": True, "contact": contact.id}
 
     @app.post("/api/language")
     async def switch_language(body: dict[str, Any]) -> dict[str, Any]:
@@ -257,14 +261,14 @@ def create_coordinator_app(
             raise HTTPException(status_code=400, detail="Missing 'text' field")
         lang_raw = body.get("language")
         lang = normalize_language(lang_raw, fallback=state.speech.active_language) if lang_raw else None
-        voice_id = str(body.get("voice_id") or state.active_channel.voice_id)
+        voice_id = str(body.get("voice_id") or state.active_contact.voice_id)
         result = await asyncio.to_thread(state.speech.synthesize, text, lang, voice_id)
         return Response(
             content=result.wav_bytes,
             media_type="audio/wav",
             headers={
-                "X-Transceiver-Backend": result.backend_name,
-                "X-Transceiver-Latency-Ms": f"{result.latency_ms:.1f}",
+                "X-Call-Backend": result.backend_name,
+                "X-Call-Latency-Ms": f"{result.latency_ms:.1f}",
             },
         )
 
@@ -279,13 +283,13 @@ def create_coordinator_app(
             if lang_raw
             else state.speech.active_language
         )
-        channel = state.active_channel
-        history = state.sessions.setdefault(channel.number, [])
+        contact = state.active_contact
+        history = state.sessions.setdefault(contact.id, [])
 
-        await hub.broadcast("transcript", {"role": "user", "text": text, "channel": channel.number, "language": lang})
+        await hub.broadcast("transcript", {"role": "user", "text": text, "contact": contact.id, "language": lang})
         reply, gateway_connected = await stream_hermes_completion(
             api_base_url=state.config.api_base_url,
-            channel=channel,
+            contact=contact,
             language=lang,
             history=history,
             user_text=text,
@@ -293,11 +297,11 @@ def create_coordinator_app(
         history.append({"role": "user", "content": text})
         history.append({"role": "assistant", "content": reply})
 
-        tts_res = await asyncio.to_thread(state.speech.synthesize, reply, lang, channel.voice_id)
+        tts_res = await asyncio.to_thread(state.speech.synthesize, reply, lang, contact.voice_id)
         audio_b64 = base64.b64encode(tts_res.wav_bytes).decode("ascii")
         payload = {
             "ok": True,
-            "channel": channel.number,
+            "contact": contact.id,
             "language": lang,
             "user_text": text,
             "reply": reply,
@@ -360,7 +364,7 @@ def create_coordinator_app(
         if phase == "pre_tool_call":
             ack_phrase = state.speech.next_tool_ack_phrase(lang)
             tts_res = await asyncio.to_thread(
-                state.speech.synthesize, ack_phrase, lang, state.active_channel.voice_id
+                state.speech.synthesize, ack_phrase, lang, state.active_contact.voice_id
             )
             event_data["ack_text"] = ack_phrase
             event_data["audio_wav_b64"] = base64.b64encode(tts_res.wav_bytes).decode("ascii")
@@ -370,8 +374,8 @@ def create_coordinator_app(
         await hub.broadcast("tool_event", event_data)
         return JSONResponse({"ok": True, "phase": phase, "tool_name": tool_name})
 
-    @app.websocket("/ws/transceiver")
-    async def ws_transceiver(ws: WebSocket) -> None:
+    @app.websocket("/ws/call")
+    async def ws_call(ws: WebSocket) -> None:
         await hub.connect(ws)
         try:
             await ws.send_text(json.dumps({"type": "state", "ts": time.time(), "data": state.snapshot()}))
@@ -382,24 +386,27 @@ def create_coordinator_app(
                 except json.JSONDecodeError:
                     continue
                 msg_type = msg.get("type")
-                if msg_type == "set_channel" and "channel" in msg:
-                    preset = state.channels.get(msg["channel"])
+                if msg_type == "set_contact" and "contact" in msg:
+                    preset = state.contacts.get(msg["contact"])
                     if preset:
-                        state.active_channel_number = preset.number
+                        state.active_contact_id = preset.id
+                        state.call_started_at = time.time()
                         state.avatar.swap_avatar(preset.avatar_asset)
-                        await hub.broadcast("channel_changed", {"channel": preset.to_dict()})
+                        await hub.broadcast(
+                            "contact_changed",
+                            {"contact": preset.to_dict(), "call_started_at": state.call_started_at},
+                        )
                 elif msg_type == "set_language" and "language" in msg:
                     lang = state.speech.set_language(str(msg["language"]))
                     await hub.broadcast("language_changed", {"language": lang})
-                elif msg_type == "set_ptt":
-                    state.ptt_mode = bool(msg.get("enabled"))
-                    await hub.broadcast("ptt_changed", {"ptt_mode": state.ptt_mode})
+                elif msg_type == "set_muted":
+                    state.muted = bool(msg.get("muted"))
+                    await hub.broadcast("mute_changed", {"muted": state.muted})
                 elif msg_type == "ping":
                     await ws.send_text(json.dumps({"type": "pong", "ts": time.time()}))
         except WebSocketDisconnect:
             hub.disconnect(ws)
 
-    # Static 90s Transceiver PWA (built assets committed in transceiver/static/)
     if STATIC_DIR.is_dir():
         assets_dir = STATIC_DIR / "assets"
         if assets_dir.is_dir():

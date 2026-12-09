@@ -1,4 +1,4 @@
-"""Hermes Transceiver Plugin core package."""
+"""Hermes Call Plugin core package."""
 
 from __future__ import annotations
 

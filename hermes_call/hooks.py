@@ -8,8 +8,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
-# Tools that are internal transceiver UI actions and shouldn't speak a "Let me check" preamble.
-SILENT_TOOLS = frozenset({"transceiver_switch_channel"})
+SILENT_TOOLS = frozenset({"call_switch_contact"})
 
 
 def _post_tool_event_async(
@@ -32,10 +31,9 @@ def _post_tool_event_async(
             with urllib.request.urlopen(req, timeout=timeout):
                 pass
         except (urllib.error.URLError, OSError, TimeoutError):
-            # Coordinator not running or busy; stay silent and never disrupt Hermes.
             pass
 
-    thread = threading.Thread(target=_send, name="transceiver-hook-notify", daemon=True)
+    thread = threading.Thread(target=_send, name="hermes-call-hook-notify", daemon=True)
     thread.start()
 
 
@@ -43,10 +41,7 @@ def make_pre_tool_call_hook(
     get_coordinator_url: Callable[[], str],
     notifier: Callable[[str, dict[str, Any]], None] | None = None,
 ) -> Callable[..., None]:
-    """Create the `pre_tool_call` callback registered via `ctx.register_hook`.
-
-    Returns `None` immediately so tool execution proceeds without delay.
-    """
+    """Create the `pre_tool_call` callback registered via `ctx.register_hook`."""
     send_fn = notifier or _post_tool_event_async
 
     def on_pre_tool_call(

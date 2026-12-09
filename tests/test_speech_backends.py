@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from transceiver.runtime.speech_backends import (
+from hermes_call.runtime.speech_backends import (
     TOOL_ACK_PHRASES,
     EnParakeetPhononBackend,
     KoWhisperQwen3Backend,

@@ -28,7 +28,6 @@ def detect_lan_ips() -> list[str]:
     """Detect non-loopback private IPv4 LAN addresses for WebRTC host candidates."""
     candidates: list[str] = []
 
-    # Primary outbound interface probe (no packet sent over UDP connect)
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.connect(("10.255.255.255", 1))
