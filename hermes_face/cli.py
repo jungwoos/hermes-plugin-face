@@ -39,7 +39,7 @@ def setup_cli_subparser(parser: argparse.ArgumentParser) -> None:
     p_setup.add_argument("--dry-run", action="store_true", help="Print plan without modifying files")
 
     p_start = sub.add_parser("start", help="Start the Hermes Face Coordinator & optional AvatarVoice server")
-    p_start.add_argument("--port", type=int, default=None, help="Coordinator HTTP/WS port (default: 8787)")
+    p_start.add_argument("--port", type=int, default=None, help="Coordinator HTTP/WS port (default: 8788)")
     p_start.add_argument("--webrtc-port", type=int, default=None, help="AvatarVoice WebRTC port (default: 8082)")
     p_start.add_argument("--lang", choices=["ko", "en"], default=None, help="Initial voice language")
     p_start.add_argument("--tailscale", action="store_true", help="Enable `tailscale serve --bg <port>` HTTPS")
@@ -86,7 +86,7 @@ def _cmd_start(args: argparse.Namespace, base_config: FaceConfig) -> int:
         if not ok:
             print("[tailscale] Continuing on local network only.")
 
-    avatar_runner = AvatarVoiceRunner(webrtc_port=cfg.webrtc_port)
+    avatar_runner = AvatarVoiceRunner(webrtc_port=cfg.webrtc_port, api_base_url=cfg.api_base_url)
     if not args.no_avatar and avatar_runner.is_available():
         av_state = avatar_runner.start()
         print(f"[avatar] running={av_state.running} port={av_state.port} candidates={av_state.ice_host_candidates}")

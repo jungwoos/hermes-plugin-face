@@ -37,7 +37,7 @@ config_schema:
     description: "Keep both EN and KO speech backends warm in memory for instant language switching."
   port:
     type: integer
-    default: 8787
+    default: 8788
     description: "Local HTTP/WebSocket port for the Hermes Face Coordinator and mobile PWA."
   webrtc_port:
     type: integer

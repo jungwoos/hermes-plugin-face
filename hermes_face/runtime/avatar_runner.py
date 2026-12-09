@@ -1,4 +1,4 @@
-"""Subprocess supervisor for the optional AvatarVoice WebRTC media server."""
+"""Subprocess supervisor for the photorealistic AvatarVoice (AvatarForcing MLX) WebRTC server."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..config import default_runtime_dir
+from ..config import DEFAULT_API_BASE_URL, default_runtime_dir
 from ..tailscale import get_tailscale_status
 
 
@@ -36,11 +36,17 @@ class AvatarServerState:
 
 
 class AvatarVoiceRunner:
-    """Manages ~/.hermes/call-runtime/AvatarVoice process lifecycle and avatar hot-swap."""
+    """Manages ~/.hermes/face-runtime/AvatarVoice (`voicechat.server`) lifecycle and avatar hot-swap."""
 
-    def __init__(self, webrtc_port: int = 8082, runtime_dir: Path | None = None) -> None:
+    def __init__(
+        self,
+        webrtc_port: int = 8082,
+        runtime_dir: Path | None = None,
+        api_base_url: str = DEFAULT_API_BASE_URL,
+    ) -> None:
         self.webrtc_port = webrtc_port
         self.runtime_dir = runtime_dir or default_runtime_dir()
+        self.api_base_url = api_base_url
         self._proc: subprocess.Popen[str] | None = None
         self._current_avatar: str | None = None
 
@@ -49,21 +55,27 @@ class AvatarVoiceRunner:
         return self.runtime_dir / "AvatarVoice"
 
     @property
-    def runtime_python(self) -> Path:
+    def avatar_venv_python(self) -> Path:
+        # AvatarVoice installs its own isolated uv venv at AvatarVoice/.venv
+        dedicated = self.avatar_repo_dir / ".venv" / "bin" / "python"
+        if dedicated.is_file():
+            return dedicated
         return self.runtime_dir / ".venv" / "bin" / "python"
 
+    @property
+    def models_ready(self) -> bool:
+        pretrained = self.avatar_repo_dir / "avatarforcing" / "pretrained_dir"
+        return pretrained.is_dir() and any(pretrained.iterdir())
+
     def is_available(self) -> bool:
-        return self.runtime_python.is_file() and self.avatar_repo_dir.is_dir()
+        return (
+            self.avatar_venv_python.is_file()
+            and (self.avatar_repo_dir / "voicechat" / "server.py").is_file()
+            and self.models_ready
+        )
 
     def is_running(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
-
-    def _find_entrypoint(self) -> Path | None:
-        for candidate in ("webrtc/server.py", "server.py", "app.py", "main.py", "webrtc_server.py"):
-            path = self.avatar_repo_dir / candidate
-            if path.is_file():
-                return path
-        return None
 
     def start(self, avatar_asset: str | None = None) -> AvatarServerState:
         ts = get_tailscale_status()
@@ -78,40 +90,36 @@ class AvatarVoiceRunner:
                 avatar_asset=avatar_asset,
                 ice_host_candidates=candidates,
                 available=False,
-                reason="AvatarVoice runtime not installed. Run `hermes face setup`.",
+                reason="AvatarVoice MLX weights not installed. Run `hermes face setup --accept-cc-by-nc`.",
             )
 
         if self.is_running():
             return self.status()
 
-        entry = self._find_entrypoint()
-        if entry is None:
-            return AvatarServerState(
-                running=False,
-                pid=None,
-                port=self.webrtc_port,
-                avatar_asset=avatar_asset,
-                ice_host_candidates=candidates,
-                available=True,
-                reason=f"No server entrypoint found in {self.avatar_repo_dir}",
-            )
-
-        env = os.environ.copy()
-        env["PORT"] = str(self.webrtc_port)
-        env["AVATAR_WEBRTC_PORT"] = str(self.webrtc_port)
+        clean_env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")
+        }
+        clean_env["AF_PORT"] = str(self.webrtc_port)
+        clean_env["AF_LLM_BASE_URL"] = self.api_base_url
+        clean_env["AF_LLM_MODEL"] = "hermes-agent"
         if candidates:
-            env["AVATAR_ICE_HOST_CANDIDATES"] = ",".join(candidates)
-        if avatar_asset:
-            env["AVATAR_IMAGE"] = avatar_asset
+            clean_env["AVATAR_ICE_HOST_CANDIDATES"] = ",".join(candidates)
 
-        self._proc = subprocess.Popen(
-            [str(self.runtime_python), str(entry)],
-            cwd=str(self.avatar_repo_dir),
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        )
+        log_path = self.runtime_dir / "avatarvoice.log"
+        log_file = open(log_path, "a", encoding="utf-8")
+        try:
+            self._proc = subprocess.Popen(
+                [str(self.avatar_venv_python), "-m", "voicechat.server", "--port", str(self.webrtc_port)],
+                cwd=str(self.avatar_repo_dir),
+                env=clean_env,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+        finally:
+            log_file.close()
         return self.status()
 
     def swap_avatar(self, avatar_asset: str) -> AvatarServerState:

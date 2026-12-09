@@ -30,6 +30,7 @@ const elShell = document.getElementById("call-shell")!;
 const elStage = document.getElementById("call-stage")!;
 const elAvatarStage = document.getElementById("avatar-stage")!;
 const elAvatarCanvas = document.getElementById("avatar-canvas") as HTMLCanvasElement;
+const elAvatarVideo = document.getElementById("avatar-video") as HTMLVideoElement;
 const elCallerName = document.getElementById("caller-name")!;
 const elCallerSubtitle = document.getElementById("caller-subtitle")!;
 const elCallStatus = document.getElementById("call-status")!;
@@ -53,6 +54,69 @@ let isSpeakerOn = true;
 let callStartedAt = Date.now() / 1000;
 let activeTurnId = 0;
 let ws: WebSocket | null = null;
+let avatarPc: RTCPeerConnection | null = null;
+
+async function connectPhotorealAvatarIfLive(): Promise<void> {
+  if (avatarPc) return;
+  try {
+    const statusResp = await fetch("/api/avatar/status");
+    if (!statusResp.ok) return;
+    const st = await statusResp.json();
+    if (!st.live) return;
+
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+    });
+    avatarPc = pc;
+    pc.addTransceiver("video", { direction: "recvonly" });
+    pc.addTransceiver("audio", { direction: "recvonly" });
+
+    pc.ontrack = (ev) => {
+      if (ev.streams[0]) {
+        elAvatarVideo.srcObject = ev.streams[0];
+        elAvatarVideo.classList.remove("hidden");
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "closed" || pc.connectionState === "disconnected") {
+        elAvatarVideo.classList.add("hidden");
+        avatarPc = null;
+      }
+    };
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await new Promise<void>((resolve) => {
+      if (pc.iceGatheringState === "complete") return resolve();
+      const onState = () => {
+        if (pc.iceGatheringState === "complete") {
+          pc.removeEventListener("icegatheringstatechange", onState);
+          resolve();
+        }
+      };
+      pc.addEventListener("icegatheringstatechange", onState);
+      setTimeout(resolve, 1200);
+    });
+
+    const resp = await fetch("/api/avatar/offer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sdp: pc.localDescription?.sdp,
+        type: pc.localDescription?.type,
+      }),
+    });
+    if (!resp.ok) {
+      pc.close();
+      avatarPc = null;
+      return;
+    }
+    const answer = await resp.json();
+    await pc.setRemoteDescription(answer);
+  } catch {
+    avatarPc = null;
+  }
+}
 
 function setCaption(text: string, isAck = false): void {
   elCaptionText.textContent = text;
@@ -325,3 +389,5 @@ if ("serviceWorker" in navigator) {
 }
 
 connectWebSocket();
+void connectPhotorealAvatarIfLive();
+setInterval(() => void connectPhotorealAvatarIfLive(), 8000);

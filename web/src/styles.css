@@ -196,6 +196,7 @@ body {
 }
 
 .avatar-ring {
+  position: relative;
   width: 176px;
   height: 176px;
   border-radius: 50%;
@@ -205,16 +206,23 @@ body {
   transition: transform 0.25s ease, box-shadow 0.35s ease;
 }
 
-.avatar-stage.speaking .avatar-ring {
-  transform: scale(1.035);
-}
-
 .avatar-ring img,
-.avatar-ring canvas {
+.avatar-ring canvas,
+.avatar-ring video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.avatar-video {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.avatar-video.hidden {
+  display: none;
 }
 
 .eq-bars {

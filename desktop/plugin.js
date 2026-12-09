@@ -14,7 +14,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
-const DEFAULT_BASE_URL = 'http://127.0.0.1:8787'
+const DEFAULT_BASE_URL = 'http://127.0.0.1:8788'
 const TARGET_SR = 16000
 
 const DEFAULT_CONTACTS = [
@@ -630,7 +630,7 @@ function useHermesCallClient(baseUrl) {
           body: JSON.stringify({ contact: contactId })
         })
       } catch {
-        host.notify({ kind: 'warning', message: 'Hermes Call server offline. Run `hermes call start`.' })
+        host.notify({ kind: 'warning', message: 'Hermes Call server offline. Run `hermes face start`.' })
       }
     },
     [baseUrl]
@@ -646,7 +646,7 @@ function useHermesCallClient(baseUrl) {
           body: JSON.stringify({ language: lang })
         })
       } catch {
-        host.notify({ kind: 'warning', message: 'Hermes Call server offline. Run `hermes call start`.' })
+        host.notify({ kind: 'warning', message: 'Hermes Call server offline. Run `hermes face start`.' })
       }
     },
     [baseUrl]
@@ -669,7 +669,7 @@ function useHermesCallClient(baseUrl) {
         if (!res.ok) setStatusLabel('Error')
       } catch {
         setStatusLabel('Offline')
-        setCaption('Run `hermes call start` to connect the voice server.')
+        setCaption('Run `hermes face start` to connect the voice server.')
       }
     },
     [baseUrl, interruptPlayback, language]
@@ -710,7 +710,10 @@ function useHermesCallClient(baseUrl) {
 function CallSurface({ compact, baseUrl }) {
   const call = useHermesCallClient(baseUrl)
   const [draft, setDraft] = useState('')
+  const [videoLive, setVideoLive] = useState(false)
   const canvasRef = useRef(null)
+  const videoRef = useRef(null)
+  const pcRef = useRef(null)
   const accent = call.activeContact?.accent_color || '#34d399'
   const animStateRef = useRef({
     contactId: 'aria',
@@ -726,6 +729,77 @@ function CallSurface({ compact, baseUrl }) {
   animStateRef.current.contactId = call.activeContact?.id || 'aria'
   animStateRef.current.accent = accent
   animStateRef.current.mood = call.mood
+
+  useEffect(() => {
+    let cancelled = false
+    const tryConnectAvatarVideo = async () => {
+      if (pcRef.current || cancelled) return
+      try {
+        const stResp = await fetch(`${baseUrl}/api/avatar/status`)
+        if (!stResp.ok) return
+        const st = await stResp.json()
+        if (!st.live || cancelled) return
+
+        const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
+        pcRef.current = pc
+        pc.addTransceiver('video', { direction: 'recvonly' })
+        pc.addTransceiver('audio', { direction: 'recvonly' })
+        pc.ontrack = (ev) => {
+          if (ev.streams[0] && videoRef.current) {
+            videoRef.current.srcObject = ev.streams[0]
+            setVideoLive(true)
+          }
+        }
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'failed' || pc.connectionState === 'closed' || pc.connectionState === 'disconnected') {
+            setVideoLive(false)
+            pcRef.current = null
+          }
+        }
+        const offer = await pc.createOffer()
+        await pc.setLocalDescription(offer)
+        await new Promise((resolve) => {
+          if (pc.iceGatheringState === 'complete') return resolve()
+          const onState = () => {
+            if (pc.iceGatheringState === 'complete') {
+              pc.removeEventListener('icegatheringstatechange', onState)
+              resolve()
+            }
+          }
+          pc.addEventListener('icegatheringstatechange', onState)
+          setTimeout(resolve, 1200)
+        })
+        const resp = await fetch(`${baseUrl}/api/avatar/offer`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sdp: pc.localDescription?.sdp, type: pc.localDescription?.type })
+        })
+        if (!resp.ok) {
+          pc.close()
+          pcRef.current = null
+          return
+        }
+        const answer = await resp.json()
+        await pc.setRemoteDescription(answer)
+      } catch {
+        pcRef.current = null
+      }
+    }
+    void tryConnectAvatarVideo()
+    const timer = setInterval(() => void tryConnectAvatarVideo(), 8000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      if (pcRef.current) {
+        try {
+          pcRef.current.close()
+        } catch {
+          // ignore
+        }
+        pcRef.current = null
+      }
+    }
+  }, [baseUrl])
 
   useEffect(() => {
     let rafId = 0
@@ -816,8 +890,8 @@ function CallSurface({ compact, baseUrl }) {
             ]
           }),
 
-          jsx('div', {
-            className: 'overflow-hidden rounded-full border-2',
+          jsxs('div', {
+            className: 'relative overflow-hidden rounded-full border-2',
             style: {
               width: compact ? '132px' : '192px',
               height: compact ? '132px' : '192px',
@@ -827,12 +901,29 @@ function CallSurface({ compact, baseUrl }) {
                   ? `0 0 36px ${accent}55`
                   : '0 14px 36px rgba(0,0,0,0.4)'
             },
-            children: jsx('canvas', {
-              ref: canvasRef,
-              width: 320,
-              height: 320,
-              style: { width: '100%', height: '100%', display: 'block' }
-            })
+            children: [
+              jsx('video', {
+                ref: videoRef,
+                autoPlay: true,
+                playsInline: true,
+                muted: true,
+                style: {
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  display: videoLive ? 'block' : 'none',
+                  zIndex: 2
+                }
+              }),
+              jsx('canvas', {
+                ref: canvasRef,
+                width: 320,
+                height: 320,
+                style: { width: '100%', height: '100%', display: 'block' }
+              })
+            ]
           }),
 
           jsx('div', {
@@ -860,7 +951,7 @@ function CallSurface({ compact, baseUrl }) {
               'w-full max-w-md rounded-2xl border border-(--ui-border-subtle) bg-(--ui-surface-subtle) px-3.5 py-2.5 text-xs leading-relaxed text-(--ui-text-secondary)',
             children: call.connected
               ? call.caption
-              : 'Coordinator offline — run `hermes call start` in terminal, then click Reconnect.'
+              : 'Coordinator offline — run `hermes face start` in terminal, then click Reconnect.'
           })
         ]
       }),

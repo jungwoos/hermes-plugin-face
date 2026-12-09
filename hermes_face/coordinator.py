@@ -1,4 +1,4 @@
-"""Hermes Call Coordinator (:8787) — Full-duplex streaming voice + avatar bridge."""
+"""Hermes Call Coordinator (:8788) — Full-duplex streaming voice + avatar bridge."""
 
 from __future__ import annotations
 
@@ -211,14 +211,17 @@ def create_coordinator_app(
     speech: SpeechBackendManager | None = None,
     avatar: AvatarVoiceRunner | None = None,
 ) -> FastAPI:
-    """Build the FastAPI application for the Hermes Face Coordinator (:8787)."""
+    """Build the FastAPI application for the Hermes Face Coordinator (:8788)."""
     cfg = config or FaceConfig()
     contact_reg = contacts or ContactRegistry(default_language=cfg.language)
     speech_mgr = speech or SpeechBackendManager(
         default_language=cfg.language,
         preload_both=cfg.preload_both_languages,
     )
-    avatar_runner = avatar or AvatarVoiceRunner(webrtc_port=cfg.webrtc_port)
+    avatar_runner = avatar or AvatarVoiceRunner(
+        webrtc_port=cfg.webrtc_port,
+        api_base_url=cfg.api_base_url,
+    )
 
     state = FaceState(
         config=cfg,
@@ -272,6 +275,50 @@ def create_coordinator_app(
             "lan_ips": ts.lan_ips,
         }
 
+    @app.get("/api/avatar/status")
+    async def avatar_status() -> dict[str, Any]:
+        base = f"http://127.0.0.1:{state.config.webrtc_port}"
+        live = False
+        avatars: list[Any] = []
+        try:
+            async with httpx.AsyncClient(timeout=1.5) as client:
+                r = await client.get(f"{base}/avatars")
+                if r.status_code == 200:
+                    live = True
+                    data = r.json()
+                    avatars = data if isinstance(data, list) else data.get("avatars", [])
+        except Exception:
+            live = False
+        return {
+            "live": live,
+            "webrtc_port": state.config.webrtc_port,
+            "avatars": avatars,
+            "runner": state.avatar.status().to_dict(),
+        }
+
+    @app.post("/api/avatar/offer")
+    async def avatar_offer(body: dict[str, Any]) -> Response:
+        base = f"http://127.0.0.1:{state.config.webrtc_port}"
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                r = await client.post(f"{base}/offer", json=body)
+            return Response(content=r.content, status_code=r.status_code, media_type="application/json")
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"AvatarVoice WebRTC server unavailable: {exc}") from exc
+
+    @app.post("/api/avatar/select")
+    async def avatar_select(body: dict[str, Any]) -> dict[str, Any]:
+        avatar_id = str(body.get("avatar") or "").strip()
+        if not avatar_id:
+            raise HTTPException(status_code=400, detail="Missing 'avatar' field")
+        base = f"http://127.0.0.1:{state.config.webrtc_port}"
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                r = await client.post(f"{base}/set-avatar", json={"avatar": avatar_id})
+            return {"ok": r.status_code < 400, "avatar": avatar_id, "status_code": r.status_code}
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"AvatarVoice server unavailable: {exc}") from exc
+
     @app.post("/api/contact")
     async def switch_contact(body: dict[str, Any]) -> dict[str, Any]:
         target = body.get("contact")
@@ -284,6 +331,16 @@ def create_coordinator_app(
         state.active_contact_id = preset.id
         state.call_started_at = time.time()
         state.avatar.swap_avatar(preset.avatar_asset)
+        # Best-effort hot-swap photorealistic AvatarVoice face if live
+        av_face = "ken" if preset.id == "dev" else "amber"
+        try:
+            async with httpx.AsyncClient(timeout=1.0) as client:
+                await client.post(
+                    f"http://127.0.0.1:{state.config.webrtc_port}/set-avatar",
+                    json={"avatar": av_face},
+                )
+        except Exception:
+            pass
         await hub.broadcast("contact_changed", {"contact": preset.to_dict(), "call_started_at": state.call_started_at})
         return {"ok": True, "contact": preset.to_dict()}
 
