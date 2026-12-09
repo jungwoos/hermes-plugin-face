@@ -1,0 +1,31 @@
+name: face
+title: Hermes Face
+repo: https://github.com/jungwoos/hermes-plugin-face
+sha: 4dc805c602ef1c33f78a916350bebe44f106a2ae
+description: >-
+  Full-duplex face-to-face voice & 60fps lip-sync avatar plugin for Hermes Agent (mobile PWA +
+  Hermes Desktop) with persistent warm EN/KO MLX speech, sentence-streaming TTS, barge-in,
+  Tailscale HTTPS, and instant pre_tool_call speech acknowledgements.
+  Disclosure: `hermes face start` runs a local FastAPI/WebSocket Coordinator on port 8787 serving
+  a pre-bundled static PWA with zero runtime external scripts; `desktop/plugin.js` adds a native
+  Hermes Desktop sidebar route, side pane, and command palette shortcuts using `@hermes/plugin-sdk`;
+  `--tailscale` invokes the local `tailscale serve --bg 8787` CLI for private Tailnet HTTPS;
+  `hermes face setup` explicitly requests user consent before creating `~/.hermes/face-runtime`
+  (uv venv with MLX speech packages, HuggingFace speech weights, and optional
+  `johnrobinsn/AvatarVoice` pinned at commit `0e4421228415751e2f3276dabb19ec8f35db3649` under
+  CC BY-NC 4.0); Gateway API credentials are read only via
+  `agent.secret_scope.get_secret("API_SERVER_KEY")`.
+maintainer: jungwoos
+tier: community
+category: voice
+requires_hermes: ">=0.23.0"
+version: "0.1.0"
+docs_url: https://github.com/jungwoos/hermes-plugin-face/blob/4dc805c602ef1c33f78a916350bebe44f106a2ae/README.md
+platforms: []
+capabilities:
+  provides_tools: []
+  provides_hooks:
+    - pre_tool_call
+    - post_tool_call
+  provides_middleware: []
+  requires_env: []
