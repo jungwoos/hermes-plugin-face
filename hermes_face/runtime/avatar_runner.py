@@ -78,7 +78,7 @@ class AvatarVoiceRunner:
                 avatar_asset=avatar_asset,
                 ice_host_candidates=candidates,
                 available=False,
-                reason="AvatarVoice runtime not installed. Run `hermes call setup`.",
+                reason="AvatarVoice runtime not installed. Run `hermes face setup`.",
             )
 
         if self.is_running():

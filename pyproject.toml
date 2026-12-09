@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0,<80.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hermes-plugin-call"
+name = "hermes-plugin-face"
 version = "0.1.0"
-description = "Ultra-minimal mobile voice call & MLX avatar plugin for Hermes Agent (EN/KO + Tailscale)"
+description = "Full-duplex face-to-face voice & MLX lip-sync avatar plugin for Hermes Agent (EN/KO + Tailscale)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -24,10 +24,10 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["hermes_call*"]
+include = ["hermes_face*"]
 
 [tool.setuptools.package-data]
-hermes_call = ["static/*", "static/**/*"]
+hermes_face = ["static/*", "static/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

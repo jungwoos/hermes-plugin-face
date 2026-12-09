@@ -1,16 +1,16 @@
 manifest_version: 2
-name: call
+name: face
 version: "0.1.0"
 description: >-
-  Ultra-minimal mobile voice call PWA & EN/KO MLX speech + lip-sync avatar plugin for
-  Hermes Agent with swipeable contacts, Tailscale HTTPS remote calling, and instant pre-tool-call speech acks.
-author: jung
+  Full-duplex face-to-face voice & 60fps lip-sync avatar plugin for Hermes Agent (mobile PWA +
+  Hermes Desktop) with EN/KO MLX speech, Tailscale HTTPS, and instant pre-tool-call speech acks.
+author: jungwoos
 license: MIT
 kind: standalone
 requires_hermes: ">=0.23.0"
 tags:
+  - face
   - voice
-  - call
   - avatar
   - mlx
   - korean
@@ -37,8 +37,8 @@ config_schema:
     description: "Keep both EN and KO speech backends warm in memory for instant language switching."
   port:
     type: integer
-    default: 8788
-    description: "Local HTTP/WebSocket port for the Hermes Call Coordinator and mobile PWA."
+    default: 8787
+    description: "Local HTTP/WebSocket port for the Hermes Face Coordinator and mobile PWA."
   webrtc_port:
     type: integer
     default: 8082
@@ -46,7 +46,7 @@ config_schema:
   tailscale_https:
     type: boolean
     default: false
-    description: "Expose the Call Coordinator over HTTPS via 'tailscale serve' for mobile PWA microphone access."
+    description: "Expose the Face Coordinator over HTTPS via 'tailscale serve' for mobile PWA microphone access."
   api_base_url:
     type: string
     default: "http://127.0.0.1:8642/v1"

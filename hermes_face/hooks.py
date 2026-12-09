@@ -33,7 +33,7 @@ def _post_tool_event_async(
         except (urllib.error.URLError, OSError, TimeoutError):
             pass
 
-    thread = threading.Thread(target=_send, name="hermes-call-hook-notify", daemon=True)
+    thread = threading.Thread(target=_send, name="hermes-face-hook-notify", daemon=True)
     thread.start()
 
 

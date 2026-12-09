@@ -185,7 +185,7 @@ async function sendTextMessage(text: string): Promise<void> {
 
 function connectWebSocket(): void {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws/call`);
+  ws = new WebSocket(`${proto}//${location.host}/ws/face`);
 
   ws.onmessage = async (event) => {
     let msg: { type: string; data: any };

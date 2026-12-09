@@ -1,7 +1,7 @@
 {
-  "name": "Hermes Call",
-  "short_name": "Hermes Call",
-  "description": "Ultra-minimal mobile voice call & MLX avatar interface for Hermes Agent (EN/KO + Tailscale)",
+  "name": "Hermes Face",
+  "short_name": "Hermes Face",
+  "description": "Full-duplex face-to-face voice & MLX lip-sync avatar interface for Hermes Agent (EN/KO + Tailscale)",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#090b0f",

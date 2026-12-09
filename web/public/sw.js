@@ -1,4 +1,4 @@
-const CACHE_NAME = "hermes-call-v1";
+const CACHE_NAME = "hermes-face-v1";
 const PRECACHE = ["/", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

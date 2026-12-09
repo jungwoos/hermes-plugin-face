@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "/",
   build: {
-    outDir: "../hermes_call/static",
+    outDir: "../hermes_face/static",
     emptyOutDir: true,
     sourcemap: false,
   },

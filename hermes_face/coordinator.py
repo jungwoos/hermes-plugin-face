@@ -20,13 +20,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .config import CallConfig, LanguageCode, normalize_language
+from .config import FaceConfig, LanguageCode, normalize_language
 from .contacts import ContactPreset, ContactRegistry
 from .runtime.avatar_runner import AvatarVoiceRunner
 from .runtime.speech_backends import SpeechBackendManager
 from .tailscale import get_tailscale_status
 
-logger = logging.getLogger("hermes.plugin.call")
+logger = logging.getLogger("hermes.plugin.face")
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?。！？\n])\s*")
@@ -43,10 +43,10 @@ def _get_api_server_key() -> str | None:
 
 
 @dataclass
-class CallState:
-    """Mutable live state of the Hermes Call Coordinator."""
+class FaceState:
+    """Mutable live state of the Hermes Face Coordinator."""
 
-    config: CallConfig
+    config: FaceConfig
     contacts: ContactRegistry
     speech: SpeechBackendManager
     avatar: AvatarVoiceRunner
@@ -155,7 +155,7 @@ async def stream_hermes_sentences(
         "model": "hermes-agent",
         "messages": messages,
         "stream": True,
-        "user": f"hermes-call-{contact.id}",
+        "user": f"hermes-face-{contact.id}",
     }
 
     buf = ""
@@ -205,14 +205,14 @@ async def stream_hermes_sentences(
 
 
 def create_coordinator_app(
-    config: CallConfig | None = None,
+    config: FaceConfig | None = None,
     *,
     contacts: ContactRegistry | None = None,
     speech: SpeechBackendManager | None = None,
     avatar: AvatarVoiceRunner | None = None,
 ) -> FastAPI:
-    """Build the FastAPI application for the Hermes Call Coordinator (:8787)."""
-    cfg = config or CallConfig()
+    """Build the FastAPI application for the Hermes Face Coordinator (:8787)."""
+    cfg = config or FaceConfig()
     contact_reg = contacts or ContactRegistry(default_language=cfg.language)
     speech_mgr = speech or SpeechBackendManager(
         default_language=cfg.language,
@@ -220,7 +220,7 @@ def create_coordinator_app(
     )
     avatar_runner = avatar or AvatarVoiceRunner(webrtc_port=cfg.webrtc_port)
 
-    state = CallState(
+    state = FaceState(
         config=cfg,
         contacts=contact_reg,
         speech=speech_mgr,
@@ -237,7 +237,7 @@ def create_coordinator_app(
         finally:
             speech_mgr.close()
 
-    app = FastAPI(title="Hermes Call Coordinator", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="Hermes Face Coordinator", version="0.2.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=r"^(https?://(127\.0\.0\.1|localhost)(:\d+)?|app://.*|file://.*|null)$",
@@ -252,7 +252,7 @@ def create_coordinator_app(
     async def health() -> dict[str, Any]:
         return {
             "ok": True,
-            "service": "hermes-call",
+            "service": "hermes-face",
             "language": state.speech.active_language,
             "contact": state.active_contact.id,
         }
@@ -486,8 +486,8 @@ def create_coordinator_app(
         await hub.broadcast("tool_event", event_data)
         return JSONResponse({"ok": True, "phase": phase, "tool_name": tool_name})
 
-    @app.websocket("/ws/call")
-    async def ws_call(ws: WebSocket) -> None:
+    @app.websocket("/ws/face")
+    async def ws_face(ws: WebSocket) -> None:
         await hub.connect(ws)
         try:
             await ws.send_text(json.dumps({"type": "state", "ts": time.time(), "data": state.snapshot()}))

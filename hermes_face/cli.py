@@ -1,4 +1,4 @@
-"""CLI command handler for `hermes call <setup|start|stop|doctor|contact|benchmark>`."""
+"""CLI command handler for `hermes face <setup|start|stop|doctor|contact|benchmark>`."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from .config import CallConfig, default_data_dir, normalize_language
+from .config import FaceConfig, default_data_dir, normalize_language
 from .contacts import ContactRegistry
 from .coordinator import create_coordinator_app
 from .runtime.avatar_runner import AvatarVoiceRunner
@@ -28,8 +28,8 @@ def _pid_file() -> Path:
 
 
 def setup_cli_subparser(parser: argparse.ArgumentParser) -> None:
-    """Attach subcommands to `hermes call`."""
-    sub = parser.add_subparsers(dest="call_cmd", metavar="<action>")
+    """Attach subcommands to `hermes face`."""
+    sub = parser.add_subparsers(dest="face_cmd", metavar="<action>")
 
     p_setup = sub.add_parser("setup", help="Install isolated MLX speech & optional AvatarVoice runtime")
     p_setup.add_argument("--lang", choices=["all", "ko", "en"], default="all", help="Speech stacks to install")
@@ -38,18 +38,18 @@ def setup_cli_subparser(parser: argparse.ArgumentParser) -> None:
     p_setup.add_argument("--no-prefetch", action="store_true", help="Skip downloading HuggingFace model weights now")
     p_setup.add_argument("--dry-run", action="store_true", help="Print plan without modifying files")
 
-    p_start = sub.add_parser("start", help="Start the Hermes Call Coordinator & optional AvatarVoice server")
-    p_start.add_argument("--port", type=int, default=None, help="Coordinator HTTP/WS port (default: 8788)")
+    p_start = sub.add_parser("start", help="Start the Hermes Face Coordinator & optional AvatarVoice server")
+    p_start.add_argument("--port", type=int, default=None, help="Coordinator HTTP/WS port (default: 8787)")
     p_start.add_argument("--webrtc-port", type=int, default=None, help="AvatarVoice WebRTC port (default: 8082)")
     p_start.add_argument("--lang", choices=["ko", "en"], default=None, help="Initial voice language")
     p_start.add_argument("--tailscale", action="store_true", help="Enable `tailscale serve --bg <port>` HTTPS")
     p_start.add_argument("--no-avatar", action="store_true", help="Run Coordinator without launching AvatarVoice")
 
-    sub.add_parser("stop", help="Stop a running Hermes Call Coordinator and reset Tailscale serve if active")
+    sub.add_parser("stop", help="Stop a running Hermes Face Coordinator and reset Tailscale serve if active")
 
-    sub.add_parser("doctor", help="Check Hermes Call runtime, speech backends, Tailscale, and Hermes Gateway API")
+    sub.add_parser("doctor", help="Check Hermes Face runtime, speech backends, Tailscale, and Hermes Gateway API")
 
-    p_contact = sub.add_parser("contact", help="List or switch active voice call contacts")
+    p_contact = sub.add_parser("contact", help="List or switch active personas")
     p_contact.add_argument("contact_action", choices=["list", "set"], default="list", nargs="?")
     p_contact.add_argument("target", nargs="?", help="Contact id (aria/dev) or index when using `set`")
 
@@ -70,8 +70,8 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
-def _cmd_start(args: argparse.Namespace, base_config: CallConfig) -> int:
-    cfg = CallConfig(
+def _cmd_start(args: argparse.Namespace, base_config: FaceConfig) -> int:
+    cfg = FaceConfig(
         language=normalize_language(args.lang, fallback=base_config.language) if args.lang else base_config.language,
         preload_both_languages=base_config.preload_both_languages,
         port=args.port or base_config.port,
@@ -98,10 +98,10 @@ def _cmd_start(args: argparse.Namespace, base_config: CallConfig) -> int:
     pid_path.write_text(str(os.getpid()), encoding="utf-8")
 
     ts = get_tailscale_status()
-    print(f"[hermes-call] Mobile Voice Call UI: http://127.0.0.1:{cfg.port}")
+    print(f"[hermes-face] Face-to-Face UI: http://127.0.0.1:{cfg.port}")
     if ts.https_url and cfg.tailscale_https:
-        print(f"[hermes-call] Tailscale HTTPS PWA: {ts.https_url}")
-    print(f"[hermes-call] Active language: {cfg.language} | Gateway API: {cfg.api_base_url}")
+        print(f"[hermes-face] Tailscale HTTPS PWA: {ts.https_url}")
+    print(f"[hermes-face] Active language: {cfg.language} | Gateway API: {cfg.api_base_url}")
 
     import uvicorn
 
@@ -132,7 +132,7 @@ def _cmd_stop() -> int:
     return 0
 
 
-def _cmd_doctor(cfg: CallConfig) -> int:
+def _cmd_doctor(cfg: FaceConfig) -> int:
     rt = runtime_status()
     ts = get_tailscale_status()
     speech = SpeechBackendManager(default_language=cfg.language, preload_both=cfg.preload_both_languages)
@@ -162,7 +162,7 @@ def _cmd_doctor(cfg: CallConfig) -> int:
     return 0
 
 
-def _cmd_contact(args: argparse.Namespace, cfg: CallConfig) -> int:
+def _cmd_contact(args: argparse.Namespace, cfg: FaceConfig) -> int:
     reg = ContactRegistry(default_language=cfg.language)
     if args.contact_action == "list" or not args.target:
         for c in reg.list_contacts():
@@ -185,7 +185,7 @@ def _cmd_contact(args: argparse.Namespace, cfg: CallConfig) -> int:
     return 0
 
 
-def _cmd_benchmark(args: argparse.Namespace, cfg: CallConfig) -> int:
+def _cmd_benchmark(args: argparse.Namespace, cfg: FaceConfig) -> int:
     mgr = SpeechBackendManager(default_language=cfg.language, preload_both=True)
     langs = ("ko", "en") if args.lang == "all" else (args.lang,)
     samples = {
@@ -204,11 +204,11 @@ def _cmd_benchmark(args: argparse.Namespace, cfg: CallConfig) -> int:
 
 
 def make_cli_handler(get_config: Any) -> Any:
-    """Build the handler function for `ctx.register_cli_command('call', ...)`."""
+    """Build the handler function for `ctx.register_cli_command('face', ...)`."""
 
-    def handle_call_cli(args: argparse.Namespace) -> int:
+    def handle_face_cli(args: argparse.Namespace) -> int:
         cfg = get_config()
-        cmd = getattr(args, "call_cmd", None)
+        cmd = getattr(args, "face_cmd", None)
         if cmd == "setup":
             return _cmd_setup(args)
         if cmd == "start":
@@ -221,7 +221,7 @@ def make_cli_handler(get_config: Any) -> Any:
             return _cmd_contact(args, cfg)
         if cmd == "benchmark":
             return _cmd_benchmark(args, cfg)
-        print("Usage: hermes call {setup,start,stop,doctor,contact,benchmark}")
+        print("Usage: hermes face {setup,start,stop,doctor,contact,benchmark}")
         return 0
 
-    return handle_call_cli
+    return handle_face_cli

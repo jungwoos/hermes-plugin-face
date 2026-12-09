@@ -1,4 +1,4 @@
-"""Configuration model and defaults for the Hermes Call plugin."""
+"""Configuration model and defaults for the Hermes Face plugin."""
 
 from __future__ import annotations
 
@@ -27,17 +27,17 @@ def normalize_language(value: Any, fallback: LanguageCode = DEFAULT_LANGUAGE) ->
 
 
 def default_runtime_dir() -> Path:
-    """Return the isolated runtime directory (~/.hermes/call-runtime)."""
-    return Path.home() / ".hermes" / "call-runtime"
+    """Return the isolated runtime directory (~/.hermes/face-runtime)."""
+    return Path.home() / ".hermes" / "face-runtime"
 
 
 def default_data_dir() -> Path:
-    """Return the plugin data directory (~/.hermes/plugin-data/call)."""
-    return Path.home() / ".hermes" / "plugin-data" / "call"
+    """Return the plugin data directory (~/.hermes/plugin-data/face)."""
+    return Path.home() / ".hermes" / "plugin-data" / "face"
 
 
 @dataclass(frozen=True)
-class CallConfig:
+class FaceConfig:
     """Typed runtime configuration loaded from Hermes plugin settings or CLI flags."""
 
     language: LanguageCode = DEFAULT_LANGUAGE
@@ -48,7 +48,7 @@ class CallConfig:
     api_base_url: str = DEFAULT_API_BASE_URL
 
     @classmethod
-    def from_ctx(cls, ctx: Any) -> "CallConfig":
+    def from_ctx(cls, ctx: Any) -> "FaceConfig":
         """Build configuration from a Hermes PluginContext."""
         if ctx is None or not hasattr(ctx, "get_config"):
             return cls()

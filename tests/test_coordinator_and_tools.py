@@ -7,15 +7,15 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from hermes_call.config import CallConfig
-from hermes_call.coordinator import create_coordinator_app
-from hermes_call.hooks import make_post_tool_call_hook, make_pre_tool_call_hook
-from hermes_call.runtime.speech_backends import SpeechBackendManager
-from hermes_call.tailscale import TailscaleStatus
+from hermes_face.config import FaceConfig
+from hermes_face.coordinator import create_coordinator_app
+from hermes_face.hooks import make_post_tool_call_hook, make_pre_tool_call_hook
+from hermes_face.runtime.speech_backends import SpeechBackendManager
+from hermes_face.tailscale import TailscaleStatus
 
 
 def test_coordinator_health_contact_language_and_tool_event(tmp_path: Path) -> None:
-    cfg = CallConfig(language="ko", port=8787, webrtc_port=8082)
+    cfg = FaceConfig(language="ko", port=8787, webrtc_port=8082)
     speech = SpeechBackendManager(default_language="ko", preload_both=True, runtime_dir=tmp_path)
     app = create_coordinator_app(cfg, speech=speech)
     client = TestClient(app)
@@ -36,7 +36,7 @@ def test_coordinator_health_contact_language_and_tool_event(tmp_path: Path) -> N
     assert r_lang.json()["language"] == "en"
 
     # WebSocket receives live tool_event with immediate ack phrase + WAV
-    with client.websocket_connect("/ws/call") as ws:
+    with client.websocket_connect("/ws/face") as ws:
         init_msg = ws.receive_json()
         assert init_msg["type"] == "state"
         assert init_msg["data"]["active_contact"]["id"] == "dev"

@@ -540,7 +540,7 @@ function useHermesCallClient(baseUrl) {
       }
       wsRef.current = null
     }
-    const wsUrl = baseUrl.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/ws/call'
+    const wsUrl = baseUrl.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/ws/face'
     let ws
     try {
       ws = new WebSocket(wsUrl)
@@ -923,8 +923,8 @@ function CallSurface({ compact, baseUrl }) {
 }
 
 export default {
-  id: 'call',
-  name: 'Hermes Call',
+  id: 'face',
+  name: 'Hermes Face',
   register(ctx) {
     const baseUrl = String(ctx.storage?.get?.('coordinatorUrl') || DEFAULT_BASE_URL)
 
@@ -937,7 +937,7 @@ export default {
         })
         host.notify({ kind: 'info', message: label })
       } catch {
-        host.notify({ kind: 'warning', message: 'Hermes Call server offline. Run `hermes call start`.' })
+        host.notify({ kind: 'warning', message: 'Hermes Face server offline. Run `hermes face start`.' })
       }
     }
 
@@ -945,19 +945,19 @@ export default {
       {
         id: 'page',
         area: ROUTES_AREA,
-        data: { path: '/call' },
+        data: { path: '/face' },
         render: () => jsx(CallSurface, { compact: false, baseUrl })
       },
       {
         id: 'nav',
         area: SIDEBAR_NAV_AREA,
         order: 65,
-        data: { path: '/call', label: 'Call', codicon: 'mic' }
+        data: { path: '/face', label: 'Face', codicon: 'mic' }
       },
       {
         id: 'pane',
         area: PANES_AREA,
-        title: 'Call',
+        title: 'Face',
         data: { placement: 'right', width: '300px', collapsible: true },
         render: () => jsx(CallSurface, { compact: true, baseUrl })
       },
@@ -965,41 +965,41 @@ export default {
         id: 'palette-open',
         area: PALETTE_AREA,
         data: {
-          id: 'call.open',
-          label: 'Hermes Call: Open Voice Call',
-          keywords: ['call', 'voice', 'avatar', 'phone'],
-          run: () => host.navigate('/call')
+          id: 'face.open',
+          label: 'Hermes Face: Open Live Voice',
+          keywords: ['face', 'voice', 'avatar', 'live'],
+          run: () => host.navigate('/face')
         }
       },
       {
         id: 'palette-aria',
         area: PALETTE_AREA,
         data: {
-          id: 'call.contact.aria',
-          label: 'Hermes Call: Switch to Aria',
-          keywords: ['call', 'aria', 'assistant'],
-          run: () => void postQuick('/api/contact', { contact: 'aria' }, 'Switched call to Aria')
+          id: 'face.contact.aria',
+          label: 'Hermes Face: Switch to Aria',
+          keywords: ['face', 'aria', 'assistant'],
+          run: () => void postQuick('/api/contact', { contact: 'aria' }, 'Switched to Aria')
         }
       },
       {
         id: 'palette-dev',
         area: PALETTE_AREA,
         data: {
-          id: 'call.contact.dev',
-          label: 'Hermes Call: Switch to Dev',
-          keywords: ['call', 'dev', 'coding'],
-          run: () => void postQuick('/api/contact', { contact: 'dev' }, 'Switched call to Dev')
+          id: 'face.contact.dev',
+          label: 'Hermes Face: Switch to Dev',
+          keywords: ['face', 'dev', 'coding'],
+          run: () => void postQuick('/api/contact', { contact: 'dev' }, 'Switched to Dev')
         }
       },
       {
         id: 'keybind-open',
         area: KEYBINDS_AREA,
         data: {
-          id: 'call.open',
-          label: 'Open Hermes Call',
-          category: 'Hermes Call',
+          id: 'face.open',
+          label: 'Open Hermes Face',
+          category: 'Hermes Face',
           defaults: ['mod+shift+v'],
-          run: () => host.navigate('/call')
+          run: () => host.navigate('/face')
         }
       }
     ])

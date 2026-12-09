@@ -1,4 +1,4 @@
-"""Isolated runtime installer for ~/.hermes/call-runtime."""
+"""Isolated runtime installer for ~/.hermes/face-runtime."""
 
 from __future__ import annotations
 
@@ -26,13 +26,13 @@ CC_BY_NC_NOTICE = """
 ==============================================================================
   OPTIONAL MEDIA RUNTIME LICENSE NOTICE (CC BY-NC 4.0)
 ==============================================================================
-  `hermes-plugin-call` itself is MIT-licensed.
+  `hermes-plugin-face` itself is MIT-licensed.
   Installing the optional local lip-sync avatar engine (`AvatarVoice` /
   `AvatarForcing`) downloads third-party weights and code licensed under
   Creative Commons Attribution-NonCommercial 4.0 (CC BY-NC 4.0) for personal /
   non-commercial use only.
 
-  Runtime directory: ~/.hermes/call-runtime
+  Runtime directory: ~/.hermes/face-runtime
     - KO STT: mlx-community/whisper-large-v3-turbo (MIT)
     - KO TTS: mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit (Apache-2.0)
     - EN STT: mlx-community/parakeet-tdt-0.6b-v2 (CC-BY-4.0)
@@ -287,7 +287,7 @@ def setup_runtime(
 
     uv_bin = find_uv_binary()
     if not uv_bin:
-        return False, ["`uv` is required to create ~/.hermes/call-runtime. Install uv first."]
+        return False, ["`uv` is required to create ~/.hermes/face-runtime. Install uv first."]
 
     plan = InstallPlan(
         runtime_dir=root,
