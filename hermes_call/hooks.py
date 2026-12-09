@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
-SILENT_TOOLS = frozenset({"call_switch_contact"})
+SILENT_TOOLS: frozenset[str] = frozenset()
 
 
 def _post_tool_event_async(

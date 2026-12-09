@@ -16,8 +16,7 @@ tags:
   - korean
   - english
   - tailscale
-provides_tools:
-  - call_switch_contact
+provides_tools: []
 provides_hooks:
   - pre_tool_call
   - post_tool_call

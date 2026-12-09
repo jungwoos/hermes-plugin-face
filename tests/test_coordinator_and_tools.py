@@ -65,7 +65,6 @@ def test_pre_and_post_tool_call_hooks_are_non_blocking() -> None:
     post = make_post_tool_call_hook(lambda: "http://127.0.0.1:8787", notifier=fake_notifier)
 
     assert pre(tool_name="web_search", args={"query": "hermes"}, task_id="abc") is None
-    assert pre(tool_name="call_switch_contact", args={"contact": "dev"}, task_id="abc") is None
     assert post(tool_name="web_search", result="ok", task_id="abc") is None
 
     assert len(recorded) == 2
