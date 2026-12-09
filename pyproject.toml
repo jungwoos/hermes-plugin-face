@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68.0,<80.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hermes-plugin-transceiver"
+version = "0.1.0"
+description = "90s retro transceiver voice & MLX avatar plugin for Hermes Agent (EN/KO + Tailscale)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn>=0.30.0,<1.0.0",
+    "httpx>=0.27.0,<1.0.0",
+    "pyyaml>=6.0.0,<7.0.0",
+    "python-multipart>=0.0.9,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0,<10.0.0",
+    "pytest-asyncio>=0.24.0,<2.0.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["transceiver*"]
+
+[tool.setuptools.package-data]
+transceiver = ["static/*", "static/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"

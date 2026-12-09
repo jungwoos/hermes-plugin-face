@@ -1,0 +1,55 @@
+manifest_version: 2
+name: transceiver
+version: "0.1.0"
+description: >-
+  90s retro handheld transceiver PWA & real-time EN/KO voice + MLX lip-sync avatar
+  plugin for Hermes Agent with Tailscale remote calling and pre-tool-call speech acks.
+author: jung
+license: MIT
+kind: standalone
+requires_hermes: ">=0.23.0"
+tags:
+  - voice
+  - avatar
+  - transceiver
+  - mlx
+  - korean
+  - english
+  - tailscale
+provides_tools:
+  - transceiver_switch_channel
+  - transceiver_music_control
+provides_hooks:
+  - pre_tool_call
+  - post_tool_call
+python_dependencies:
+  - "fastapi>=0.115.0,<1.0.0"
+  - "uvicorn>=0.30.0,<1.0.0"
+  - "httpx>=0.27.0,<1.0.0"
+  - "pyyaml>=6.0.0,<7.0.0"
+  - "python-multipart>=0.0.9,<1.0.0"
+config_schema:
+  language:
+    type: string
+    default: "ko"
+    description: "Default voice language ('ko' for Korean MLX stack, 'en' for English ultra-low-latency stack)."
+  preload_both_languages:
+    type: boolean
+    default: true
+    description: "Keep both EN and KO speech backends warm in memory for instant language switching (recommended on 64GB+ Apple Silicon)."
+  port:
+    type: integer
+    default: 8787
+    description: "Local HTTP/WebSocket port for the Transceiver Coordinator and 90s PWA UI."
+  webrtc_port:
+    type: integer
+    default: 8082
+    description: "Local WebRTC media server port for the optional AvatarVoice runtime."
+  tailscale_https:
+    type: boolean
+    default: false
+    description: "Expose the Transceiver Coordinator over HTTPS via 'tailscale serve' for mobile PWA microphone access."
+  api_base_url:
+    type: string
+    default: "http://127.0.0.1:8642/v1"
+    description: "Hermes Gateway OpenAI-compatible API base URL."

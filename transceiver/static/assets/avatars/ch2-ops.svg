@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-label="CH 2 Ops Desk">
+  <defs>
+    <radialGradient id="g2" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#3b2912"/>
+      <stop offset="100%" stop-color="#120b04"/>
+    </radialGradient>
+  </defs>
+  <rect width="180" height="180" rx="14" fill="url(#g2)"/>
+  <g stroke="#ffb347" stroke-width="1.5" fill="none" opacity="0.22">
+    <path d="M0 30h180M0 60h180M0 90h180M0 120h180M0 150h180"/>
+    <circle cx="90" cy="84" r="64"/>
+  </g>
+  <polygon points="90,34 134,62 126,114 90,132 54,114 46,62" fill="#211608" stroke="#ffb347" stroke-width="2.5"/>
+  <rect x="62" y="72" width="56" height="16" rx="4" fill="#ffb347" opacity="0.88"/>
+  <line x1="72" y1="80" x2="108" y2="80" stroke="#1a1106" stroke-width="3" stroke-dasharray="6 4"/>
+  <path d="M74 108h32" stroke="#ffb347" stroke-width="3" stroke-linecap="round"/>
+  <text x="90" y="160" text-anchor="middle" font-family="monospace" font-size="13" fill="#ffb347" letter-spacing="2">CH2 · OPS</text>
+</svg>

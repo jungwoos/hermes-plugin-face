@@ -1,0 +1,18 @@
+{
+  "name": "Hermes Transceiver",
+  "short_name": "Transceiver",
+  "description": "90s Retro Handheld Transceiver for Hermes Agent (EN/KO + Tailscale)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111512",
+  "theme_color": "#1a201b",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/assets/avatars/ch1-nous.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
