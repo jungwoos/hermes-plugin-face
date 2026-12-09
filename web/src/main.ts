@@ -1,5 +1,6 @@
 import "./styles.css";
-import { playBase64Wav, playEndTone, playSoftChime, setSpeakerEnabled } from "./audio";
+import { FullDuplexAudioEngine } from "./audio";
+import { LiveAvatarRenderer } from "./avatar";
 
 interface ContactInfo {
   id: string;
@@ -18,6 +19,7 @@ interface CallSnapshot {
   language: "ko" | "en";
   muted: boolean;
   call_started_at: number;
+  active_turn_id?: number;
   tailscale?: {
     running: boolean;
     ipv4?: string | null;
@@ -27,7 +29,7 @@ interface CallSnapshot {
 const elShell = document.getElementById("call-shell")!;
 const elStage = document.getElementById("call-stage")!;
 const elAvatarStage = document.getElementById("avatar-stage")!;
-const elAvatarImg = document.getElementById("avatar-img") as HTMLImageElement;
+const elAvatarCanvas = document.getElementById("avatar-canvas") as HTMLCanvasElement;
 const elCallerName = document.getElementById("caller-name")!;
 const elCallerSubtitle = document.getElementById("caller-subtitle")!;
 const elCallStatus = document.getElementById("call-status")!;
@@ -48,29 +50,76 @@ let currentContactId = "aria";
 let currentLanguage: "ko" | "en" = "ko";
 let isMuted = false;
 let isSpeakerOn = true;
-let isRecording = false;
 let callStartedAt = Date.now() / 1000;
+let activeTurnId = 0;
 let ws: WebSocket | null = null;
-let recorder: MediaRecorder | null = null;
-let recordedChunks: BlobPart[] = [];
 
 function setCaption(text: string, isAck = false): void {
   elCaptionText.textContent = text;
   elCaptionBox.classList.toggle("ack", isAck);
 }
 
-function setSpeaking(active: boolean, label = "Speaking"): void {
-  elAvatarStage.classList.toggle("speaking", active);
-  elCallStatus.textContent = active ? label : isRecording ? "Listening…" : "Connected";
-}
+const audioEngine = new FullDuplexAudioEngine({
+  onSpeechStart: () => {
+    elAvatarStage.classList.add("listening");
+    elAvatarStage.classList.remove("speaking");
+    avatar.setMood("listening");
+    elCallStatus.textContent = "Listening…";
+  },
+  onSpeechEnd: async (wavBlob: Blob) => {
+    elAvatarStage.classList.remove("listening");
+    avatar.setMood("thinking");
+    elCallStatus.textContent = "Thinking…";
+    const form = new FormData();
+    form.append("audio", wavBlob, "utterance.wav");
+    form.append("language", currentLanguage);
+    form.append("auto_reply", "true");
+    try {
+      const res = await fetch("/api/stt", { method: "POST", body: form });
+      const data = await res.json();
+      if (!data.text) {
+        avatar.setMood("idle");
+        elCallStatus.textContent = "Live · Hands-Free";
+      }
+    } catch {
+      avatar.setMood("idle");
+      setCaption("음성 전송에 실패했습니다.");
+      elCallStatus.textContent = "Live · Hands-Free";
+    }
+  },
+  onBargeIn: () => {
+    ws?.send(JSON.stringify({ type: "interrupt" }));
+  },
+  onPlaybackStart: () => {
+    elAvatarStage.classList.add("speaking");
+    elAvatarStage.classList.remove("listening");
+    avatar.setMood("speaking");
+    elCallStatus.textContent = "Speaking";
+  },
+  onPlaybackEnd: () => {
+    elAvatarStage.classList.remove("speaking");
+    avatar.setMood("idle");
+    elCallStatus.textContent = audioEngine.isActive ? "Live · Hands-Free" : "Connected";
+  },
+  onError: (msg: string) => {
+    setCaption(msg);
+  },
+});
+
+const avatar = new LiveAvatarRenderer(
+  elAvatarCanvas,
+  () => audioEngine.getOutputLevel(),
+  () => audioEngine.getInputLevel()
+);
+avatar.start();
 
 function applyContactUI(contact: ContactInfo): void {
   currentContactId = contact.id;
   elCallerName.textContent = contact.name;
   elCallerSubtitle.textContent = contact.subtitle;
-  elAvatarImg.src = contact.avatar_asset;
   elShell.style.setProperty("--accent", contact.accent_color || "#34d399");
   elShell.style.setProperty("--glow", contact.glow_color || "rgba(52, 211, 153, 0.28)");
+  avatar.setContact(contact.id, contact.accent_color || "#34d399");
 
   document.querySelectorAll<HTMLButtonElement>(".contact-pill").forEach((pill) => {
     pill.classList.toggle("active", pill.dataset.contact === contact.id);
@@ -89,13 +138,16 @@ function applyFullState(state: CallSnapshot): void {
   if (state.language) applyLanguageUI(state.language);
   isMuted = Boolean(state.muted);
   btnMute.classList.toggle("muted", isMuted);
+  audioEngine.setMuted(isMuted);
   if (state.call_started_at) callStartedAt = state.call_started_at;
-  elNetLabel.textContent = state.tailscale?.running ? `Tailscale` : "LAN";
+  if (typeof state.active_turn_id === "number") activeTurnId = state.active_turn_id;
+  elNetLabel.textContent = state.tailscale?.running ? "Tailscale" : "LAN";
 }
 
 async function selectContact(contactId: string): Promise<void> {
   if (contactId === currentContactId) return;
-  playSoftChime(520, 680);
+  audioEngine.interruptPlayback();
+  audioEngine.playSoftChime(520, 680);
   await fetch("/api/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -104,7 +156,7 @@ async function selectContact(contactId: string): Promise<void> {
 }
 
 async function selectLanguage(lang: "ko" | "en"): Promise<void> {
-  playSoftChime(640, 760);
+  audioEngine.playSoftChime(640, 760);
   await fetch("/api/language", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -115,7 +167,9 @@ async function selectLanguage(lang: "ko" | "en"): Promise<void> {
 async function sendTextMessage(text: string): Promise<void> {
   const trimmed = text.trim();
   if (!trimmed) return;
+  audioEngine.interruptPlayback();
   setCaption(`나: ${trimmed}`);
+  avatar.setMood("thinking");
   elCallStatus.textContent = "Thinking…";
   const resp = await fetch("/api/chat", {
     method: "POST",
@@ -124,63 +178,8 @@ async function sendTextMessage(text: string): Promise<void> {
   });
   if (!resp.ok) {
     setCaption(`오류 (HTTP ${resp.status})`);
-    elCallStatus.textContent = "Connected";
-  }
-}
-
-async function startMicCapture(): Promise<void> {
-  if (isRecording || isMuted) return;
-  if (!navigator.mediaDevices?.getUserMedia) {
-    setCaption("HTTPS (Tailscale) 또는 localhost에서 마이크를 사용할 수 있습니다.");
-    return;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    recordedChunks = [];
-    recorder = new MediaRecorder(stream);
-    recorder.ondataavailable = (ev) => {
-      if (ev.data.size > 0) recordedChunks.push(ev.data);
-    };
-    recorder.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(recordedChunks, { type: recorder?.mimeType || "audio/webm" });
-      if (blob.size === 0) return;
-      elCallStatus.textContent = "Thinking…";
-      const form = new FormData();
-      form.append("audio", blob, "call.webm");
-      form.append("language", currentLanguage);
-      form.append("auto_reply", "true");
-      try {
-        const res = await fetch("/api/stt", { method: "POST", body: form });
-        const data = await res.json();
-        if (!data.text) {
-          setCaption("음성이 인식되지 않았어요. 다시 말씀하시거나 Text 버튼을 눌러 입력해 주세요.");
-          elCallStatus.textContent = "Connected";
-        }
-      } catch {
-        setCaption("음성 전송에 실패했습니다.");
-        elCallStatus.textContent = "Connected";
-      }
-    };
-    recorder.start();
-    isRecording = true;
-    btnTalk.classList.add("listening");
-    elAvatarStage.classList.add("listening");
-    elCallStatus.textContent = "Listening…";
-    playSoftChime(660, 880);
-  } catch {
-    setCaption("마이크 권한이 필요합니다.");
-  }
-}
-
-function stopMicCapture(): void {
-  if (!isRecording || !recorder) return;
-  isRecording = false;
-  btnTalk.classList.remove("listening");
-  elAvatarStage.classList.remove("listening");
-  elCallStatus.textContent = "Connected";
-  if (recorder.state !== "inactive") {
-    recorder.stop();
+    avatar.setMood("idle");
+    elCallStatus.textContent = audioEngine.isActive ? "Live · Hands-Free" : "Connected";
   }
 }
 
@@ -202,34 +201,34 @@ function connectWebSocket(): void {
       if (msg.data.call_started_at) callStartedAt = msg.data.call_started_at;
       setCaption(`${msg.data.contact.name}님과 통화가 연결되었습니다.`);
     } else if (msg.type === "call_reset") {
+      audioEngine.interruptPlayback();
       if (msg.data.call_started_at) callStartedAt = msg.data.call_started_at;
       setCaption("새 통화를 시작합니다.");
+    } else if (msg.type === "interrupted") {
+      if (typeof msg.data?.turn_id === "number") activeTurnId = msg.data.turn_id;
+      audioEngine.interruptPlayback();
     } else if (msg.type === "language_changed") {
       applyLanguageUI(msg.data.language);
       setCaption(`음성 언어: ${msg.data.language === "ko" ? "한국어 (KO)" : "English (EN)"}`);
     } else if (msg.type === "transcript") {
+      if (typeof msg.data?.turn_id === "number") activeTurnId = msg.data.turn_id;
       setCaption(`나: ${msg.data.text}`);
     } else if (msg.type === "tool_event") {
       if (msg.data.phase === "pre_tool_call") {
         setCaption(msg.data.ack_text || "확인해 볼게요…", true);
         if (msg.data.audio_wav_b64) {
-          await playBase64Wav(
-            msg.data.audio_wav_b64,
-            () => setSpeaking(true, "Checking…"),
-            () => setSpeaking(false)
-          );
+          await audioEngine.enqueueBase64Wav(msg.data.audio_wav_b64);
         }
       }
-    } else if (msg.type === "assistant_reply") {
-      setCaption(msg.data.reply);
+    } else if (msg.type === "assistant_audio_chunk") {
+      // Ignore stale chunks from interrupted turns
+      if (typeof msg.data?.turn_id === "number" && msg.data.turn_id < activeTurnId) {
+        return;
+      }
+      if (typeof msg.data?.turn_id === "number") activeTurnId = msg.data.turn_id;
+      setCaption(msg.data.full_text || msg.data.text || "");
       if (msg.data.audio_wav_b64) {
-        await playBase64Wav(
-          msg.data.audio_wav_b64,
-          () => setSpeaking(true, "Speaking"),
-          () => setSpeaking(false)
-        );
-      } else {
-        setSpeaking(false);
+        await audioEngine.enqueueBase64Wav(msg.data.audio_wav_b64);
       }
     }
   };
@@ -260,7 +259,6 @@ elStage.addEventListener("touchend", (e) => {
   void selectContact(contactOrder[nextIdx]);
 });
 
-// UI Event Listeners
 document.querySelectorAll<HTMLButtonElement>(".contact-pill").forEach((pill) => {
   pill.addEventListener("click", () => {
     if (pill.dataset.contact) void selectContact(pill.dataset.contact);
@@ -271,22 +269,34 @@ document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((btn) => {
   btn.addEventListener("click", () => void selectLanguage(btn.dataset.lang as "ko" | "en"));
 });
 
-btnTalk.addEventListener("click", () => {
-  if (isRecording) stopMicCapture();
-  else void startMicCapture();
+// Single toggle for continuous Full-Duplex Hands-Free mode (no per-turn button press!)
+btnTalk.addEventListener("click", async () => {
+  if (audioEngine.isActive) {
+    audioEngine.stopHandsFree();
+    btnTalk.classList.remove("listening");
+    elCallStatus.textContent = "Paused";
+    setCaption("핸즈프리 일시정지됨 · 다시 눌러 대화를 재개하세요");
+  } else {
+    const ok = await audioEngine.startHandsFree();
+    if (ok) {
+      btnTalk.classList.add("listening");
+      elCallStatus.textContent = "Live · Hands-Free";
+      setCaption("편하게 말씀하세요 — 말하면 자동으로 인식하고 중간에 끼어들 수도 있어요");
+    }
+  }
 });
 
 btnMute.addEventListener("click", () => {
   isMuted = !isMuted;
   btnMute.classList.toggle("muted", isMuted);
-  if (isMuted && isRecording) stopMicCapture();
+  audioEngine.setMuted(isMuted);
   ws?.send(JSON.stringify({ type: "set_muted", muted: isMuted }));
 });
 
 btnSpeaker.addEventListener("click", () => {
   isSpeakerOn = !isSpeakerOn;
   btnSpeaker.classList.toggle("active", isSpeakerOn);
-  setSpeakerEnabled(isSpeakerOn);
+  audioEngine.setSpeakerEnabled(isSpeakerOn);
 });
 
 btnKeyboard.addEventListener("click", () => {
@@ -296,8 +306,10 @@ btnKeyboard.addEventListener("click", () => {
 });
 
 btnEnd.addEventListener("click", async () => {
-  if (isRecording) stopMicCapture();
-  playEndTone();
+  audioEngine.stopHandsFree();
+  btnTalk.classList.remove("listening");
+  audioEngine.playSoftChime(523, 349);
+  elCallStatus.textContent = "Connected";
   await fetch("/api/call/reset", { method: "POST" });
 });
 

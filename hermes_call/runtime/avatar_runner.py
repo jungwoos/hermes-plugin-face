@@ -59,7 +59,7 @@ class AvatarVoiceRunner:
         return self._proc is not None and self._proc.poll() is None
 
     def _find_entrypoint(self) -> Path | None:
-        for candidate in ("server.py", "app.py", "main.py", "webrtc_server.py"):
+        for candidate in ("webrtc/server.py", "server.py", "app.py", "main.py", "webrtc_server.py"):
             path = self.avatar_repo_dir / candidate
             if path.is_file():
                 return path

@@ -42,7 +42,7 @@ CC_BY_NC_NOTICE = """
 """.strip()
 
 SPEECH_WORKER_SOURCE = '''#!/usr/bin/env python3
-"""Isolated MLX STT/TTS worker invoked by Hermes Call Plugin."""
+"""Persistent & one-shot MLX STT/TTS worker invoked by Hermes Call Plugin."""
 from __future__ import annotations
 
 import base64
@@ -50,6 +50,9 @@ import io
 import json
 import sys
 import wave
+
+_TTS_CACHE: dict[str, object] = {}
+_PARAKEET_CACHE: dict[str, object] = {}
 
 
 def _numpy_to_wav_bytes(audio_array, sample_rate: int = 24000) -> bytes:
@@ -67,6 +70,14 @@ def _numpy_to_wav_bytes(audio_array, sample_rate: int = 24000) -> bytes:
     return buf.getvalue()
 
 
+def _get_tts_model(model: str):
+    if model not in _TTS_CACHE:
+        from mlx_audio.tts.utils import load_model
+
+        _TTS_CACHE[model] = load_model(model)
+    return _TTS_CACHE[model]
+
+
 def handle_stt(req: dict) -> dict:
     lang = req.get("language", "ko")
     audio_path = req["audio_path"]
@@ -79,9 +90,11 @@ def handle_stt(req: dict) -> dict:
         return {"ok": True, "text": (out.get("text") or "").strip(), "engine": "mlx-whisper"}
 
     try:
-        from parakeet_mlx import from_pretrained
+        if model not in _PARAKEET_CACHE:
+            from parakeet_mlx import from_pretrained
 
-        stt = from_pretrained(model)
+            _PARAKEET_CACHE[model] = from_pretrained(model)
+        stt = _PARAKEET_CACHE[model]
         result = stt.transcribe(audio_path)
         text = getattr(result, "text", str(result))
         return {"ok": True, "text": text.strip(), "engine": "parakeet-mlx"}
@@ -101,9 +114,7 @@ def handle_tts(req: dict) -> dict:
     text = req["text"]
     model = req["model"]
 
-    from mlx_audio.tts.utils import load_model
-
-    tts_model = load_model(model)
+    tts_model = _get_tts_model(model)
     chunks = []
     sample_rate = getattr(tts_model, "sample_rate", 24000) or 24000
     gen_kwargs = {"text": text}
@@ -128,21 +139,47 @@ def handle_tts(req: dict) -> dict:
     }
 
 
-def main() -> int:
-    raw = sys.stdin.read()
-    req = json.loads(raw)
+def _dispatch(req: dict) -> dict:
     action = req.get("action")
     try:
         if action == "stt":
-            res = handle_stt(req)
-        elif action == "tts":
-            res = handle_tts(req)
-        elif action == "ping":
-            res = {"ok": True, "python": sys.version}
-        else:
-            res = {"ok": False, "error": f"Unknown action: {action}"}
+            return handle_stt(req)
+        if action == "tts":
+            return handle_tts(req)
+        if action == "warmup":
+            model = req.get("tts_model")
+            if model:
+                _get_tts_model(model)
+            return {"ok": True, "warmed": model}
+        if action == "ping":
+            return {"ok": True, "python": sys.version}
+        return {"ok": False, "error": f"Unknown action: {action}"}
     except Exception as exc:
-        res = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def main() -> int:
+    if "--daemon" in sys.argv:
+        # Redirect accidental library prints to stderr so stdout stays pure JSONL
+        real_stdout = sys.stdout
+        sys.stdout = sys.stderr
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                req = json.loads(line)
+            except json.JSONDecodeError as exc:
+                res = {"ok": False, "error": f"Invalid JSON: {exc}"}
+            else:
+                res = _dispatch(req)
+            real_stdout.write(json.dumps(res, ensure_ascii=False) + "\\n")
+            real_stdout.flush()
+        return 0
+
+    raw = sys.stdin.read()
+    req = json.loads(raw)
+    res = _dispatch(req)
     print(json.dumps(res, ensure_ascii=False))
     return 0 if res.get("ok") else 1
 

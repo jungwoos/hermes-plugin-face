@@ -16,7 +16,7 @@ An **ultra-minimal mobile voice call PWA** and **EN/KO real-time MLX speech + li
   - **EN**: `Parakeet 0.6B v2` (`parakeet-mlx`) + `Gradium Phonon 31m-en`
   - Instant `KO` / `EN` switching directly from the call screen.
 - **Tailscale Remote Calling**:
-  - `hermes call start --tailscale` runs `tailscale serve --bg 8787` for automatic HTTPS certificates (required for iOS Safari / Android Chrome microphone access) and exposes LAN + Tailscale (`100.x.y.z`) WebRTC ICE host candidates.
+  - `hermes call start --tailscale` runs `tailscale serve --bg 8788` for automatic HTTPS certificates (required for iOS Safari / Android Chrome microphone access) and exposes LAN + Tailscale (`100.x.y.z`) WebRTC ICE host candidates.
 
 ## Quick Start
 
@@ -24,7 +24,7 @@ An **ultra-minimal mobile voice call PWA** and **EN/KO real-time MLX speech + li
 # 1. Install isolated MLX speech & optional AvatarVoice runtime into ~/.hermes/call-runtime
 hermes call setup --lang all --accept-cc-by-nc
 
-# 2. Start the Call Coordinator (:8787)
+# 2. Start the Call Coordinator (:8788)
 hermes call start
 
 # Or with Tailscale HTTPS for mobile calling:
@@ -40,6 +40,6 @@ hermes call benchmark --lang all
 - **Plugin License**: `hermes-plugin-call` is licensed under **MIT**.
 - **Optional Runtime (`CC BY-NC 4.0`)**: `hermes call setup` requires explicit consent (or `--accept-cc-by-nc`) before cloning `johnrobinsn/AvatarVoice` at pinned commit `0e4421228415751e2f3276dabb19ec8f35db3649` into `~/.hermes/call-runtime/` and downloading HuggingFace speech weights.
 - **Network & Local Automation**:
-  - `hermes call start` serves a local FastAPI/WebSocket server on `:8787` (and optionally `AvatarVoice` on `:8082`).
+  - `hermes call start` serves a local FastAPI/WebSocket server on `:8788` (and optionally `AvatarVoice` on `:8082`).
   - `--tailscale` invokes the local `tailscale serve --bg <port>` CLI on your private Tailnet.
   - Gateway API credentials are read exclusively via `agent.secret_scope.get_secret("API_SERVER_KEY")`.

@@ -112,6 +112,81 @@ def _macos_say_wav(text: str, language: LanguageCode, timeout: float = 15.0) -> 
     return None
 
 
+class _PersistentSpeechWorker:
+    """Keeps ~/.hermes/call-runtime/speech_worker.py --daemon warm in memory.
+
+    Eliminates 3-5s cold Python + MLX model reload latency on every STT/TTS turn.
+    """
+
+    def __init__(self, runtime_dir: Path) -> None:
+        self._runtime_dir = runtime_dir
+        self._lock = threading.Lock()
+        self._proc: subprocess.Popen[str] | None = None
+
+    @property
+    def runtime_python(self) -> Path:
+        return self._runtime_dir / ".venv" / "bin" / "python"
+
+    @property
+    def worker_script(self) -> Path:
+        return self._runtime_dir / "speech_worker.py"
+
+    def is_available(self) -> bool:
+        return self.runtime_python.is_file() and self.worker_script.is_file()
+
+    def _ensure_started(self) -> subprocess.Popen[str] | None:
+        if not self.is_available():
+            return None
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+        clean_env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")
+        }
+        try:
+            self._proc = subprocess.Popen(
+                [str(self.runtime_python), str(self.worker_script), "--daemon"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=clean_env,
+                text=True,
+                bufsize=1,
+            )
+            return self._proc
+        except OSError:
+            self._proc = None
+            return None
+
+    def call(self, command: dict[str, Any]) -> dict[str, Any] | None:
+        with self._lock:
+            proc = self._ensure_started()
+            if proc is None or proc.stdin is None or proc.stdout is None:
+                return None
+            try:
+                proc.stdin.write(json.dumps(command, ensure_ascii=False) + "\n")
+                proc.stdin.flush()
+                line = proc.stdout.readline()
+                if not line:
+                    self.close()
+                    return None
+                return json.loads(line)
+            except (OSError, ValueError, json.JSONDecodeError):
+                self.close()
+                return None
+
+    def close(self) -> None:
+        proc = self._proc
+        self._proc = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2.0)
+            except (OSError, subprocess.TimeoutExpired):
+                proc.kill()
+
+
 class SpeechBackend(abc.ABC):
     """Abstract EN/KO speech adapter feeding audio into AvatarForcing."""
 
@@ -120,8 +195,13 @@ class SpeechBackend(abc.ABC):
     stt_model: str
     tts_model: str
 
-    def __init__(self, runtime_dir: Path | None = None) -> None:
+    def __init__(
+        self,
+        runtime_dir: Path | None = None,
+        worker: _PersistentSpeechWorker | None = None,
+    ) -> None:
         self.runtime_dir = runtime_dir or default_runtime_dir()
+        self._worker = worker or _PersistentSpeechWorker(self.runtime_dir)
         self._warm = False
 
     @property
@@ -139,6 +219,13 @@ class SpeechBackend(abc.ABC):
     def warmup(self) -> bool:
         self._warm = True
         return self.is_runtime_available
+
+    def preload_models(self) -> bool:
+        """Warm the persistent MLX worker in the background so the first utterance is fast."""
+        if not self._worker.is_available():
+            return False
+        res = self._worker.call({"action": "warmup", "tts_model": self.tts_model})
+        return bool(res and res.get("ok"))
 
     def info(self) -> dict[str, Any]:
         return {
@@ -159,37 +246,9 @@ class SpeechBackend(abc.ABC):
         """Synthesize text into 16-bit PCM WAV bytes."""
 
     def _run_runtime_worker(self, command: dict[str, Any], timeout: float = 60.0) -> dict[str, Any] | None:
-        """Invoke the isolated runtime worker script inside ~/.hermes/call-runtime/.venv."""
-        worker_script = self.runtime_dir / "speech_worker.py"
-        if not self.is_runtime_available or not worker_script.is_file():
-            return None
-        clean_env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")
-        }
-        try:
-            proc = subprocess.run(
-                [str(self.runtime_python), str(worker_script)],
-                input=json.dumps(command),
-                env=clean_env,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
-        if proc.returncode != 0:
-            return None
-        for line in reversed((proc.stdout or "").splitlines()):
-            line = line.strip()
-            if line.startswith("{") and line.endswith("}"):
-                try:
-                    return json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-        return None
+        """Invoke the persistent warm MLX worker inside ~/.hermes/call-runtime/.venv."""
+        del timeout
+        return self._worker.call(command)
 
 
 class EnParakeetPhononBackend(SpeechBackend):
@@ -384,9 +443,10 @@ class SpeechBackendManager:
         self._active_language: LanguageCode = normalize_language(default_language)
         self._preload_both = preload_both
         self._ack_index: dict[LanguageCode, int] = {"ko": 0, "en": 0}
+        self._shared_worker = _PersistentSpeechWorker(self._runtime_dir)
         self._backends: dict[LanguageCode, SpeechBackend] = {
-            "ko": KoWhisperQwen3Backend(runtime_dir=self._runtime_dir),
-            "en": EnParakeetPhononBackend(runtime_dir=self._runtime_dir),
+            "ko": KoWhisperQwen3Backend(runtime_dir=self._runtime_dir, worker=self._shared_worker),
+            "en": EnParakeetPhononBackend(runtime_dir=self._runtime_dir, worker=self._shared_worker),
         }
         if preload_both:
             self._backends["ko"].warmup()
@@ -438,6 +498,17 @@ class SpeechBackendManager:
         voice_id: str = "default",
     ) -> SynthesisResult:
         return self.get_backend(language).synthesize(text, voice_id=voice_id)
+
+    def preload_background(self) -> None:
+        """Warm the persistent MLX worker in a background thread at server startup."""
+        def _warm() -> None:
+            self._backends[self._active_language].preload_models()
+
+        threading.Thread(target=_warm, name="hermes-call-warmup", daemon=True).start()
+
+    def close(self) -> None:
+        """Shut down the persistent speech worker subprocess."""
+        self._shared_worker.close()
 
     def status(self) -> dict[str, Any]:
         with self._lock:

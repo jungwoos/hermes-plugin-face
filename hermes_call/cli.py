@@ -39,7 +39,7 @@ def setup_cli_subparser(parser: argparse.ArgumentParser) -> None:
     p_setup.add_argument("--dry-run", action="store_true", help="Print plan without modifying files")
 
     p_start = sub.add_parser("start", help="Start the Hermes Call Coordinator & optional AvatarVoice server")
-    p_start.add_argument("--port", type=int, default=None, help="Coordinator HTTP/WS port (default: 8787)")
+    p_start.add_argument("--port", type=int, default=None, help="Coordinator HTTP/WS port (default: 8788)")
     p_start.add_argument("--webrtc-port", type=int, default=None, help="AvatarVoice WebRTC port (default: 8082)")
     p_start.add_argument("--lang", choices=["ko", "en"], default=None, help="Initial voice language")
     p_start.add_argument("--tailscale", action="store_true", help="Enable `tailscale serve --bg <port>` HTTPS")
@@ -106,7 +106,7 @@ def _cmd_start(args: argparse.Namespace, base_config: CallConfig) -> int:
     import uvicorn
 
     try:
-        uvicorn.run(app, host="0.0.0.0", port=cfg.port, log_level="info")
+        uvicorn.run(app, host="127.0.0.1", port=cfg.port, log_level="info")
     finally:
         avatar_runner.stop()
         pid_path.unlink(missing_ok=True)

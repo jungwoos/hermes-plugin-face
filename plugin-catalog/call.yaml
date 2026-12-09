@@ -6,10 +6,10 @@ description: >-
   Ultra-minimal mobile & desktop voice call plugin for Hermes Agent with EN/KO MLX speech,
   optional lip-sync avatar, swipeable contacts (Aria, Dev), Tailscale HTTPS remote calling, and
   instant pre_tool_call speech acknowledgements.
-  Disclosure: `hermes call start` runs a local FastAPI/WebSocket Coordinator on port 8787 serving
+  Disclosure: `hermes call start` runs a local FastAPI/WebSocket Coordinator on port 8788 serving
   a pre-bundled static PWA with zero runtime external scripts; `desktop/plugin.js` adds a native
   Hermes Desktop sidebar route, side pane, and command palette shortcuts using `@hermes/plugin-sdk`;
-  `--tailscale` invokes the local `tailscale serve --bg 8787` CLI for private Tailnet HTTPS;
+  `--tailscale` invokes the local `tailscale serve --bg 8788` CLI for private Tailnet HTTPS;
   `hermes call setup` explicitly requests user consent before creating `~/.hermes/call-runtime`
   (uv venv with MLX speech packages, HuggingFace speech weights, and optional
   `johnrobinsn/AvatarVoice` pinned at commit `0e4421228415751e2f3276dabb19ec8f35db3649` under

@@ -10,7 +10,7 @@ LanguageCode = Literal["ko", "en"]
 VALID_LANGUAGES: tuple[LanguageCode, ...] = ("ko", "en")
 
 DEFAULT_LANGUAGE: LanguageCode = "ko"
-DEFAULT_PORT = 8787
+DEFAULT_PORT = 8788
 DEFAULT_WEBRTC_PORT = 8082
 DEFAULT_API_BASE_URL = "http://127.0.0.1:8642/v1"
 

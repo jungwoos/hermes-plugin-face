@@ -8,8 +8,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Hermes Call</title>
-    <script type="module" crossorigin src="/assets/index-DncSUGnK.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Ba6q4HjP.css">
+    <script type="module" crossorigin src="/assets/index-BnGva5jF.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CwJH2jSu.css">
   </head>
   <body>
     <main id="call-shell" class="call-shell">
@@ -44,7 +44,7 @@
           <div class="halo halo-outer" aria-hidden="true"></div>
           <div class="halo halo-inner" aria-hidden="true"></div>
           <div class="avatar-ring">
-            <img id="avatar-img" src="/assets/avatars/aria.svg" alt="Active contact avatar" />
+            <canvas id="avatar-canvas" width="320" height="320" aria-label="Live animated avatar"></canvas>
           </div>
           <div id="eq-bars" class="eq-bars" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span>
@@ -59,7 +59,7 @@
 
         <!-- Minimal Floating Live Caption / Tool Ack -->
         <div id="caption-box" class="caption-box" role="status" aria-live="polite">
-          <span id="caption-text" class="caption-text">탭해서 말하거나 좌우로 스와이프해 통화 상대를 전환하세요</span>
+          <span id="caption-text" class="caption-text">가운데 통화 버튼을 한 번 누르면 핸즈프리 자동 대화가 시작됩니다</span>
         </div>
       </section>
 

@@ -1,4 +1,4 @@
-"""Hermes Call Coordinator (:8787) — FastAPI + WebSocket bridge for the ultra-minimal mobile voice call PWA."""
+"""Hermes Call Coordinator (:8787) — Full-duplex streaming voice + avatar bridge."""
 
 from __future__ import annotations
 
@@ -6,7 +6,10 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,6 +29,7 @@ from .tailscale import get_tailscale_status
 logger = logging.getLogger("hermes.plugin.call")
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?。！？\n])\s*")
 
 
 def _get_api_server_key() -> str | None:
@@ -49,6 +53,7 @@ class CallState:
     active_contact_id: str = "aria"
     muted: bool = False
     call_started_at: float = field(default_factory=time.time)
+    active_turn_id: int = 0
     last_tool_event: dict[str, Any] | None = None
     sessions: dict[str, list[dict[str, str]]] = field(default_factory=dict)
 
@@ -59,6 +64,10 @@ class CallState:
             return c
         return self.contacts.list_contacts()[0]
 
+    def next_turn_id(self) -> int:
+        self.active_turn_id += 1
+        return self.active_turn_id
+
     def snapshot(self) -> dict[str, Any]:
         ts = get_tailscale_status()
         return {
@@ -67,6 +76,7 @@ class CallState:
             "language": self.speech.active_language,
             "muted": self.muted,
             "call_started_at": self.call_started_at,
+            "active_turn_id": self.active_turn_id,
             "speech": self.speech.status(),
             "avatar": self.avatar.status().to_dict(),
             "tailscale": ts.to_dict(),
@@ -75,7 +85,7 @@ class CallState:
 
 
 class ConnectionHub:
-    """Tracks connected WebSocket PWA clients and broadcasts call state & audio events."""
+    """Tracks connected WebSocket PWA/Desktop clients and broadcasts call state & audio events."""
 
     def __init__(self) -> None:
         self._clients: set[WebSocket] = set()
@@ -99,20 +109,36 @@ class ConnectionHub:
             self._clients.discard(client)
 
 
-async def stream_hermes_completion(
+def _pop_complete_sentences(buffer: str, first_chunk: bool) -> tuple[list[str], str]:
+    """Extract ready-to-speak sentences from a streaming token buffer."""
+    parts = SENTENCE_SPLIT_RE.split(buffer)
+    if len(parts) > 1:
+        ready = [p.strip() for p in parts[:-1] if p.strip()]
+        return ready, parts[-1]
+    # For the very first chunk, also split on a natural comma pause once long enough for ultra-low TTFA
+    if first_chunk and len(buffer) >= 34:
+        for sep in (", ", "，", " - ", ": "):
+            idx = buffer.find(sep)
+            if idx >= 14:
+                return [buffer[: idx + len(sep)].strip()], buffer[idx + len(sep) :]
+    return [], buffer
+
+
+async def stream_hermes_sentences(
     *,
     api_base_url: str,
     contact: ContactPreset,
     language: LanguageCode,
     history: list[dict[str, str]],
     user_text: str,
+    is_cancelled: Any,
     timeout: float = 45.0,
-) -> tuple[str, bool]:
-    """Send a contact-scoped turn to Hermes Gateway API (:8642/v1/chat/completions) via SSE."""
+) -> AsyncIterator[tuple[str, bool]]:
+    """Yield `(sentence, gateway_connected)` incrementally as Hermes Gateway SSE tokens arrive."""
     lang_directive = (
-        "Respond naturally in Korean (한국어) unless the user explicitly speaks another language."
+        "Respond naturally in short spoken Korean (한국어) sentences suitable for a live phone call."
         if language == "ko"
-        else "Respond naturally in concise spoken English."
+        else "Respond naturally in short spoken English sentences suitable for a live phone call."
     )
     messages = [
         {"role": "system", "content": f"{contact.system_prompt}\n{lang_directive}"},
@@ -132,7 +158,8 @@ async def stream_hermes_completion(
         "user": f"hermes-call-{contact.id}",
     }
 
-    chunks: list[str] = []
+    buf = ""
+    yielded_any = False
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             async with client.stream("POST", url, json=payload, headers=headers) as resp:
@@ -140,6 +167,8 @@ async def stream_hermes_completion(
                     body = (await resp.aread()).decode("utf-8", errors="replace")[:200]
                     raise RuntimeError(f"Gateway HTTP {resp.status_code}: {body}")
                 async for line in resp.aiter_lines():
+                    if is_cancelled():
+                        return
                     if not line.startswith("data:"):
                         continue
                     data_str = line[5:].strip()
@@ -151,25 +180,28 @@ async def stream_hermes_completion(
                         continue
                     delta = (event.get("choices") or [{}])[0].get("delta") or {}
                     piece = delta.get("content")
-                    if piece:
-                        chunks.append(piece)
-        reply = "".join(chunks).strip()
-        if reply:
-            return reply, True
+                    if not piece:
+                        continue
+                    buf += piece
+                    ready, buf = _pop_complete_sentences(buf, first_chunk=not yielded_any)
+                    for sentence in ready:
+                        yielded_any = True
+                        yield sentence, True
+        if buf.strip() and not is_cancelled():
+            yielded_any = True
+            yield buf.strip(), True
+        if yielded_any:
+            return
     except Exception as exc:
         logger.debug("Hermes Gateway API unavailable at %s: %s", url, exc)
 
+    if is_cancelled():
+        return
     if language == "ko":
-        fallback = (
-            f"{contact.name}입니다. \"{user_text}\" 잘 들었어요. "
-            "현재 Hermes Gateway API(:8642)가 오프라인이라 로컬 대기 모드로 응답 중이에요."
-        )
+        fallback = f"{contact.name}입니다. \"{user_text}\" 잘 들었어요. 게이트웨이 API(:8642)가 오프라인이라 대기 모드로 응답 중이에요."
     else:
-        fallback = (
-            f"This is {contact.name}. I heard \"{user_text}\". "
-            "Hermes Gateway API (:8642) is currently offline, so I'm replying in local standby mode."
-        )
-    return fallback, False
+        fallback = f"This is {contact.name}. I heard \"{user_text}\". Gateway API (:8642) is offline, replying in standby mode."
+    yield fallback, False
 
 
 def create_coordinator_app(
@@ -196,7 +228,16 @@ def create_coordinator_app(
     )
     hub = ConnectionHub()
 
-    app = FastAPI(title="Hermes Call Coordinator", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if cfg.preload_both_languages:
+            speech_mgr.preload_background()
+        try:
+            yield
+        finally:
+            speech_mgr.close()
+
+    app = FastAPI(title="Hermes Call Coordinator", version="0.2.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=r"^(https?://(127\.0\.0\.1|localhost)(:\d+)?|app://.*|file://.*|null)$",
@@ -239,6 +280,7 @@ def create_coordinator_app(
         preset = state.contacts.get(target)
         if preset is None:
             raise HTTPException(status_code=404, detail=f"Unknown contact: {target}")
+        state.next_turn_id()
         state.active_contact_id = preset.id
         state.call_started_at = time.time()
         state.avatar.swap_avatar(preset.avatar_asset)
@@ -248,10 +290,17 @@ def create_coordinator_app(
     @app.post("/api/call/reset")
     async def reset_call() -> dict[str, Any]:
         contact = state.active_contact
+        state.next_turn_id()
         state.sessions.pop(contact.id, None)
         state.call_started_at = time.time()
         await hub.broadcast("call_reset", {"contact": contact.id, "call_started_at": state.call_started_at})
         return {"ok": True, "contact": contact.id}
+
+    @app.post("/api/call/interrupt")
+    async def interrupt_call() -> dict[str, Any]:
+        tid = state.next_turn_id()
+        await hub.broadcast("interrupted", {"turn_id": tid})
+        return {"ok": True, "turn_id": tid}
 
     @app.post("/api/language")
     async def switch_language(body: dict[str, Any]) -> dict[str, Any]:
@@ -293,32 +342,85 @@ def create_coordinator_app(
         )
         contact = state.active_contact
         history = state.sessions.setdefault(contact.id, [])
+        turn_id = state.next_turn_id()
 
-        await hub.broadcast("transcript", {"role": "user", "text": text, "contact": contact.id, "language": lang})
-        reply, gateway_connected = await stream_hermes_completion(
+        def _cancelled() -> bool:
+            return state.active_turn_id != turn_id
+
+        await hub.broadcast(
+            "transcript",
+            {"role": "user", "text": text, "contact": contact.id, "language": lang, "turn_id": turn_id},
+        )
+
+        sentences: list[str] = []
+        gateway_connected = False
+        first_tts_ms = 0.0
+        last_backend = ""
+        last_audio_b64 = ""
+
+        async for sentence, gw_ok in stream_hermes_sentences(
             api_base_url=state.config.api_base_url,
             contact=contact,
             language=lang,
             history=history,
             user_text=text,
-        )
-        history.append({"role": "user", "content": text})
-        history.append({"role": "assistant", "content": reply})
+            is_cancelled=_cancelled,
+        ):
+            if _cancelled():
+                break
+            gateway_connected = gw_ok
+            sentences.append(sentence)
+            idx = len(sentences) - 1
+            tts_res = await asyncio.to_thread(state.speech.synthesize, sentence, lang, contact.voice_id)
+            if _cancelled():
+                break
+            if idx == 0:
+                first_tts_ms = tts_res.latency_ms
+            last_backend = tts_res.backend_name
+            last_audio_b64 = base64.b64encode(tts_res.wav_bytes).decode("ascii")
+            await hub.broadcast(
+                "assistant_audio_chunk",
+                {
+                    "turn_id": turn_id,
+                    "index": idx,
+                    "contact": contact.id,
+                    "language": lang,
+                    "text": sentence,
+                    "full_text": " ".join(sentences),
+                    "audio_wav_b64": last_audio_b64,
+                    "tts_latency_ms": round(tts_res.latency_ms, 1),
+                    "tts_backend": tts_res.backend_name,
+                },
+            )
 
-        tts_res = await asyncio.to_thread(state.speech.synthesize, reply, lang, contact.voice_id)
-        audio_b64 = base64.b64encode(tts_res.wav_bytes).decode("ascii")
+        full_reply = " ".join(sentences).strip()
+        if full_reply and not _cancelled():
+            history.append({"role": "user", "content": text})
+            history.append({"role": "assistant", "content": full_reply})
+
         payload = {
             "ok": True,
+            "turn_id": turn_id,
+            "cancelled": _cancelled(),
             "contact": contact.id,
             "language": lang,
             "user_text": text,
-            "reply": reply,
+            "reply": full_reply,
             "gateway_connected": gateway_connected,
-            "audio_wav_b64": audio_b64,
-            "tts_latency_ms": round(tts_res.latency_ms, 1),
-            "tts_backend": tts_res.backend_name,
+            "audio_wav_b64": last_audio_b64,
+            "tts_latency_ms": round(first_tts_ms, 1),
+            "tts_backend": last_backend,
         }
-        await hub.broadcast("assistant_reply", payload)
+        await hub.broadcast(
+            "assistant_reply_done",
+            {
+                "turn_id": turn_id,
+                "contact": contact.id,
+                "language": lang,
+                "reply": full_reply,
+                "cancelled": _cancelled(),
+            },
+        )
         return payload
 
     @app.post("/api/stt")
@@ -330,6 +432,8 @@ def create_coordinator_app(
         raw_bytes = await audio.read()
         if not raw_bytes:
             raise HTTPException(status_code=400, detail="Empty audio payload")
+        # Interrupt any currently speaking AI turn when a new user utterance arrives
+        state.next_turn_id()
         lang: LanguageCode = (
             normalize_language(language, fallback=state.speech.active_language)
             if language
@@ -397,6 +501,7 @@ def create_coordinator_app(
                 if msg_type == "set_contact" and "contact" in msg:
                     preset = state.contacts.get(msg["contact"])
                     if preset:
+                        state.next_turn_id()
                         state.active_contact_id = preset.id
                         state.call_started_at = time.time()
                         state.avatar.swap_avatar(preset.avatar_asset)
@@ -410,6 +515,9 @@ def create_coordinator_app(
                 elif msg_type == "set_muted":
                     state.muted = bool(msg.get("muted"))
                     await hub.broadcast("mute_changed", {"muted": state.muted})
+                elif msg_type == "interrupt":
+                    tid = state.next_turn_id()
+                    await hub.broadcast("interrupted", {"turn_id": tid})
                 elif msg_type == "ping":
                     await ws.send_text(json.dumps({"type": "pong", "ts": time.time()}))
         except WebSocketDisconnect:
