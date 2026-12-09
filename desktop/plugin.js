@@ -17,8 +17,7 @@ const DEFAULT_BASE_URL = 'http://127.0.0.1:8787'
 
 const DEFAULT_CONTACTS = [
   { id: 'aria', name: 'Aria', subtitle: 'Personal Assistant', accent_color: '#34d399' },
-  { id: 'dev', name: 'Dev', subtitle: 'Engineering & Research', accent_color: '#60a5fa' },
-  { id: 'dj', name: 'Luma DJ', subtitle: 'YouTube Music · Lounge', accent_color: '#c084fc' }
+  { id: 'dev', name: 'Dev', subtitle: 'Engineering & Research', accent_color: '#60a5fa' }
 ]
 
 function playBase64Wav(b64, onStart, onEnd) {
@@ -552,16 +551,6 @@ export default {
           label: 'Hermes Call: Switch to Dev',
           keywords: ['call', 'dev', 'coding'],
           run: () => void postQuick('/api/contact', { contact: 'dev' }, 'Switched call to Dev')
-        }
-      },
-      {
-        id: 'palette-dj',
-        area: PALETTE_AREA,
-        data: {
-          id: 'call.contact.dj',
-          label: 'Hermes Call: Switch to Luma DJ',
-          keywords: ['call', 'dj', 'music', 'youtube'],
-          run: () => void postQuick('/api/contact', { contact: 'dj' }, 'Switched call to Luma DJ')
         }
       },
       // 5. Keybind (Cmd+Shift+V -> Open Voice Call)

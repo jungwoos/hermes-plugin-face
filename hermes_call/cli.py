@@ -51,7 +51,7 @@ def setup_cli_subparser(parser: argparse.ArgumentParser) -> None:
 
     p_contact = sub.add_parser("contact", help="List or switch active voice call contacts")
     p_contact.add_argument("contact_action", choices=["list", "set"], default="list", nargs="?")
-    p_contact.add_argument("target", nargs="?", help="Contact id (aria/dev/dj) or index when using `set`")
+    p_contact.add_argument("target", nargs="?", help="Contact id (aria/dev) or index when using `set`")
 
     p_bench = sub.add_parser("benchmark", help="Benchmark EN/KO TTS synthesis latency")
     p_bench.add_argument("--lang", choices=["all", "ko", "en"], default="all")

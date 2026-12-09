@@ -62,22 +62,6 @@ DEFAULT_CONTACTS: tuple[ContactPreset, ...] = (
             "Give clear, focused spoken summaries and confirm tool actions concisely."
         ),
     ),
-    ContactPreset(
-        id="dj",
-        index=3,
-        name="Luma DJ",
-        subtitle="YouTube Music · Lounge",
-        language="ko",
-        voice_id="luma-dj",
-        avatar_asset="/assets/avatars/dj.svg",
-        accent_color="#c084fc",
-        glow_color="rgba(192, 132, 252, 0.28)",
-        system_prompt=(
-            "You are Luma DJ on a live voice call, curating and controlling the user's YouTube Music. "
-            "Use the `call_music_control` tool whenever asked to play, pause, skip, adjust volume, "
-            "check now playing, or search a track on YouTube Music. Keep responses short and upbeat."
-        ),
-    ),
 )
 
 

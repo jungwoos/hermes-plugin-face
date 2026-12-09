@@ -43,7 +43,7 @@ const btnTalk = document.getElementById("btn-talk")!;
 const btnSpeaker = document.getElementById("btn-speaker")!;
 const btnEnd = document.getElementById("btn-end")!;
 
-const contactOrder = ["aria", "dev", "dj"];
+const contactOrder = ["aria", "dev"];
 let currentContactId = "aria";
 let currentLanguage: "ko" | "en" = "ko";
 let isMuted = false;

@@ -74,7 +74,6 @@ def test_static_pwa_bundle_present() -> None:
     assert (static_dir / "sw.js").is_file()
     assert (static_dir / "assets" / "avatars" / "aria.svg").is_file()
     assert (static_dir / "assets" / "avatars" / "dev.svg").is_file()
-    assert (static_dir / "assets" / "avatars" / "dj.svg").is_file()
 
 
 def test_desktop_plugin_entry_present() -> None:

@@ -8,16 +8,11 @@ from .hermes_call.cli import make_cli_handler, setup_cli_subparser
 from .hermes_call.config import CallConfig
 from .hermes_call.contacts import ContactRegistry
 from .hermes_call.hooks import make_post_tool_call_hook, make_pre_tool_call_hook
-from .hermes_call.tools import (
-    MUSIC_CONTROL_SCHEMA,
-    SWITCH_CONTACT_SCHEMA,
-    make_music_control_handler,
-    make_switch_contact_handler,
-)
+from .hermes_call.tools import SWITCH_CONTACT_SCHEMA, make_switch_contact_handler
 
 
 def register(ctx: Any) -> None:
-    """Register Hermes Call tools, hooks, and CLI subcommands on PluginContext."""
+    """Register Hermes Call tool, hooks, and CLI subcommands on PluginContext."""
 
     def _get_config() -> CallConfig:
         return CallConfig.from_ctx(ctx)
@@ -33,16 +28,8 @@ def register(ctx: Any) -> None:
         toolset="call",
         schema=SWITCH_CONTACT_SCHEMA,
         handler=make_switch_contact_handler(_get_coordinator_url, registry=contact_registry),
-        description="Switch active voice call contact (Aria, Dev, Luma DJ) and/or EN/KO voice language.",
+        description="Switch active voice call contact (Aria, Dev) and/or EN/KO voice language.",
         emoji="📞",
-    )
-    ctx.register_tool(
-        name="call_music_control",
-        toolset="call",
-        schema=MUSIC_CONTROL_SCHEMA,
-        handler=make_music_control_handler(),
-        description="Control YouTube Music playback in macOS browsers for Luma DJ.",
-        emoji="🎵",
     )
 
     ctx.register_hook("pre_tool_call", make_pre_tool_call_hook(_get_coordinator_url))

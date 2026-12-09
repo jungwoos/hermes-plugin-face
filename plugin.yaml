@@ -18,7 +18,6 @@ tags:
   - tailscale
 provides_tools:
   - call_switch_contact
-  - call_music_control
 provides_hooks:
   - pre_tool_call
   - post_tool_call

@@ -1,4 +1,4 @@
-"""Tests for Hermes Call Coordinator FastAPI/WS, pre_tool_call hook, YouTube Music tool, and Tailscale helpers."""
+"""Tests for Hermes Call Coordinator FastAPI/WS, pre_tool_call hook, and Tailscale helpers."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from hermes_call.coordinator import create_coordinator_app
 from hermes_call.hooks import make_post_tool_call_hook, make_pre_tool_call_hook
 from hermes_call.runtime.speech_backends import SpeechBackendManager
 from hermes_call.tailscale import TailscaleStatus
-from hermes_call.tools import control_youtube_music
 
 
 def test_coordinator_health_contact_language_and_tool_event(tmp_path: Path) -> None:
@@ -26,10 +25,10 @@ def test_coordinator_health_contact_language_and_tool_event(tmp_path: Path) -> N
     assert r.json()["language"] == "ko"
     assert r.json()["contact"] == "aria"
 
-    # Switch to Luma DJ
-    r_c = client.post("/api/contact", json={"contact": "dj"})
+    # Switch to Dev
+    r_c = client.post("/api/contact", json={"contact": "dev"})
     assert r_c.status_code == 200
-    assert r_c.json()["contact"]["id"] == "dj"
+    assert r_c.json()["contact"]["id"] == "dev"
 
     # Switch to EN
     r_lang = client.post("/api/language", json={"language": "en"})
@@ -40,11 +39,11 @@ def test_coordinator_health_contact_language_and_tool_event(tmp_path: Path) -> N
     with client.websocket_connect("/ws/call") as ws:
         init_msg = ws.receive_json()
         assert init_msg["type"] == "state"
-        assert init_msg["data"]["active_contact"]["id"] == "dj"
+        assert init_msg["data"]["active_contact"]["id"] == "dev"
 
         r_evt = client.post(
             "/api/internal/tool-event",
-            json={"phase": "pre_tool_call", "tool_name": "call_music_control", "task_id": "t1"},
+            json={"phase": "pre_tool_call", "tool_name": "web_search", "task_id": "t1"},
         )
         assert r_evt.status_code == 200
 
@@ -73,22 +72,6 @@ def test_pre_and_post_tool_call_hooks_are_non_blocking() -> None:
     assert recorded[0][1]["phase"] == "pre_tool_call"
     assert recorded[0][1]["tool_name"] == "web_search"
     assert recorded[1][1]["phase"] == "post_tool_call"
-
-
-def test_youtube_music_control_mock_runner() -> None:
-    def fake_runner(script: str) -> tuple[bool, str]:
-        if 'tell application "Google Chrome"' in script:
-            return True, '{"title":"Plastic Love","artist":"Mariya Takeuchi","state":"playing"}'
-        return True, "NOT_RUNNING"
-
-    res = control_youtube_music(action="status", browser="auto", runner=fake_runner)
-    assert res["ok"] is True
-    assert res["browser"] == "Google Chrome"
-    assert res["now_playing"]["title"] == "Plastic Love"
-
-    res_search = control_youtube_music(action="search_play", query="city pop", runner=lambda s: (True, "opened"))
-    assert res_search["ok"] is True
-    assert "music.youtube.com/search?q=city+pop" in res_search["url"]
 
 
 def test_tailscale_ice_candidates_dedup() -> None:
