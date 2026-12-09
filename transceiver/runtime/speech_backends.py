@@ -165,10 +165,18 @@ class SpeechBackend(abc.ABC):
         worker_script = self.runtime_dir / "speech_worker.py"
         if not self.is_runtime_available or not worker_script.is_file():
             return None
+        import os
+
+        clean_env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")
+        }
         try:
             proc = subprocess.run(
                 [str(self.runtime_python), str(worker_script)],
                 input=json.dumps(command),
+                env=clean_env,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
