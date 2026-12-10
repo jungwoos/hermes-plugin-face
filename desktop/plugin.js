@@ -5,7 +5,6 @@
 import {
   KEYBINDS_AREA,
   PALETTE_AREA,
-  PANES_AREA,
   ROUTES_AREA,
   SIDEBAR_NAV_AREA,
   haptic,
@@ -16,6 +15,8 @@ import { jsx, jsxs } from 'react/jsx-runtime'
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8788'
 const TARGET_SR = 16000
+let _activeAudioOwner = 0
+let _nextAudioOwnerId = 1
 
 const DEFAULT_CONTACTS = [
   { id: 'aria', name: 'Aria', subtitle: 'Personal Assistant', accent_color: '#34d399' },
@@ -277,6 +278,10 @@ function useHermesCallClient(baseUrl) {
   const [statusLabel, setStatusLabel] = useState('Connecting…')
 
   const wsRef = useRef(null)
+  const ownerIdRef = useRef(0)
+  if (!ownerIdRef.current) {
+    ownerIdRef.current = _nextAudioOwnerId++
+  }
   const reconnectTimerRef = useRef(null)
   const turnIdRef = useRef(0)
   const langRef = useRef('ko')
@@ -375,7 +380,7 @@ function useHermesCallClient(baseUrl) {
 
   const enqueueBase64Wav = useCallback(
     async (b64) => {
-      if (!b64) return
+      if (!b64 || _activeAudioOwner !== ownerIdRef.current) return
       const ctx = ensureAudioCtx()
       const binary = atob(b64)
       const bytes = new Uint8Array(binary.length)
@@ -606,8 +611,10 @@ function useHermesCallClient(baseUrl) {
   }, [baseUrl, enqueueBase64Wav, interruptPlayback])
 
   useEffect(() => {
+    _activeAudioOwner = ownerIdRef.current
     connect()
     return () => {
+      if (_activeAudioOwner === ownerIdRef.current) _activeAudioOwner = 0
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current)
       stopHandsFree()
       if (wsRef.current) {
@@ -1044,13 +1051,6 @@ export default {
         area: SIDEBAR_NAV_AREA,
         order: 65,
         data: { path: '/face', label: 'Face', codicon: 'mic' }
-      },
-      {
-        id: 'pane',
-        area: PANES_AREA,
-        title: 'Face',
-        data: { placement: 'right', width: '300px', collapsible: true },
-        render: () => jsx(CallSurface, { compact: true, baseUrl })
       },
       {
         id: 'palette-open',
